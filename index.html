@@ -160,6 +160,11 @@ table.brk tr:last-child td{border-bottom:0}
 .item .nm{min-width:0}
 .item .pr{text-align:right;font-family:var(--f-num)}
 .item .cats{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.item.new{background:var(--warn-soft);margin-inline:-8px;padding-inline:8px;border-radius:8px}
+.tag{font-size:11px;color:var(--muted);border:1px dashed var(--line);border-radius:6px;padding:1px 6px;margin-right:2px}
+.mem-row{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding-block:6px;border-bottom:1px dashed var(--line)}
+.mem-row:last-child{border-bottom:0}
+.mem-add{display:grid;grid-template-columns:1fr auto auto;gap:8px}
 .cpill{border:1px solid var(--line);background:none;border-radius:999px;padding:3px 10px;font-size:12px;color:var(--muted)}
 .cpill[aria-pressed="true"]{background:var(--cc);border-color:var(--cc);color:#fff}
 .cpill.x{margin-left:auto;border:0;color:var(--muted);padding:3px 6px}
@@ -267,8 +272,10 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
       <div id="shares"></div>
     </div>
     <div class="card" style="display:flex;flex-direction:column;gap:8px">
-      <h2 style="font-size:16px">覚えた仕分け</h2>
-      <p class="small muted" style="margin:0">レシートで分類を直すと、次から同じ品名はその分類で読み取ります。</p>
+      <h2 style="font-size:16px">品名リスト</h2>
+      <p class="small muted" style="margin:0">ここにある言葉を含む品は、税率より優先してこの分類になります。レシートを保存すると品名が自動で追加されます。「ポテチ」「チョコ」のような短い言葉を登録すると、まとめて当てはまります。</p>
+      <div class="mem-add"><input class="inp" id="mem-word" placeholder="例:チョコ"><select class="inp" id="mem-cat" aria-label="分類"></select><button class="btn" id="mem-add">追加</button></div>
+      <input class="inp" id="mem-q" placeholder="リストを検索">
       <div id="memory" class="small"></div>
     </div>
     <div class="card" style="display:flex;flex-direction:column;gap:10px">
@@ -305,7 +312,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
 const CATS = {
   food:  {label:"食費",          short:"食費",   cc:"--c-food"},
   daily: {label:"日用品",        short:"日用品", cc:"--c-daily"},
-  fun:   {label:"お菓子・飲み物", short:"お菓子", cc:"--c-fun"},
+  fun:   {label:"娯楽費",        short:"娯楽",   cc:"--c-fun"},
   me:    {label:"わたし個人",     short:"私用",   cc:"--c-me"},
   him:   {label:"相手個人",       short:"相手用", cc:"--c-him"},
   skip:  {label:"対象外",         short:"対象外", cc:"--c-skip"},
@@ -401,7 +408,7 @@ function renderReceipts(list){
   $("#btn-photo").disabled = !state.canImages;
   for(const b of document.querySelectorAll("[data-np]")){ b.setAttribute("aria-pressed", b.dataset.np===state.nextPayer); b.textContent = nm(b.dataset.np); }
   $("#photo-hint").textContent = state.canImages
-    ? "何枚でもまとめて選べます。自動で仕分けて、合計が合えばそのまま保存します。"
+    ? "軽減税率(8%)の品は食費、10%の品は日用品にして、品名リストにある品はリストどおりに分けます。"
     : "写真の読み取りを使うには「設定」で API キーを入れてください。手入力はいつでもできます。";
   $("#pendings").innerHTML = state.pendings.map(p => p.error
     ? `<div class="pending err"><span>「${esc(p.name)}」を読み取れませんでした:${esc(p.error)}</span><button class="btn ghost" data-dismiss="${p.id}">閉じる</button></div>`
@@ -490,8 +497,17 @@ function renderSettings(){
     const opts = SHARE_CHOICES.map(([x,l]) => `<option value="${x}" ${Math.abs(x-v)<1e-6?"selected":""}>${esc(l)}</option>`).join("");
     return `<div class="share-row"><span class="cat" style="--cc:var(${CATS[k].cc});font-size:15px">${esc(CATS[k].label)}</span><select class="inp" data-share="${k}" aria-label="${esc(CATS[k].label)}の割合">${opts}</select></div>`;
   }).join("");
-  const mem = Object.entries(state.memory);
-  $("#memory").innerHTML = mem.length ? mem.slice(-60).reverse().map(([k,v]) => `<span class="cat" style="--cc:var(${CATS[v]?.cc||"--c-skip"});margin:0 12px 6px 0">${esc(k)} → ${esc(CATS[v]?catLabel(v):v)}</span>`).join("") + `<div style="margin-top:6px"><button class="btn ghost small" id="mem-clear">覚えた仕分けをリセット</button></div>` : `<span class="muted">まだありません</span>`;
+  const catOpts = cur => CAT_ORDER.map(c=>`<option value="${c}" ${c===cur?"selected":""}>${esc(catLabel(c))}</option>`).join("");
+  if(document.activeElement?.id!=="mem-cat") $("#mem-cat").innerHTML = catOpts($("#mem-cat").value||"fun");
+  const q = keyOf($("#mem-q").value);
+  const mem = Object.entries(state.memory).filter(([k])=>!q || keyOf(k).includes(q));
+  const order = c => CAT_ORDER.indexOf(c);
+  mem.sort((a,b)=>order(a[1])-order(b[1]) || a[0].localeCompare(b[0],"ja"));
+  const shown = mem.slice(0,200);
+  $("#memory").innerHTML = mem.length ? shown.map(([k,v]) => `<div class="mem-row"><span>${esc(k)}</span><select class="inp" data-memset="${esc(k)}" aria-label="${esc(k)}の分類" style="padding:6px 8px">${catOpts(v)}</select><button class="btn ghost" data-memdel="${esc(k)}" aria-label="${esc(k)}を削除">×</button></div>`).join("")
+    + (mem.length>200?`<p class="muted">ほか ${mem.length-200} 件(検索で絞り込めます)</p>`:"")
+    + `<div style="margin-top:8px"><button class="btn ghost small" id="mem-clear">リストを全部消す</button></div>`
+    : `<span class="muted">${q?"見つかりません":"まだありません"}</span>`;
   $("#who-note").textContent = `${nm("him")}が払ったレシートは、LINEで写真を送ってもらって、「${nm("him")}」を選んでから読み込めばOKです。`;
   if(document.activeElement?.id!=="api-key") $("#api-key").value = state.apiKey||"";
   $("#model").value = state.model||"claude-opus-5-5";
@@ -508,26 +524,32 @@ async function shrink(file){
   }catch{ return file; }
 }
 function buildPrompt(){
-  const mem = Object.entries(state.memory).slice(-120).map(([k,v])=>`${k}=${v}`).join(", ");
-  return `この画像は日本のスーパー・ドラッグストア等のレシートです。カップルの生活費精算のため、品目ごとに分類してください。
+  return `この画像は日本のレシートです。品目を読み取ってください。分類はしないでください。
 
-分類コード:
-- food: 食費(肉・魚・野菜・米・パン・卵・乳製品・調味料・冷凍食品・惣菜・弁当・料理用の酒やみりん・水・お茶のペットボトル大容量など、食事の材料と主食)
-- daily: 日用品(洗剤・ティッシュ・トイレットペーパー・ラップ・ゴミ袋・シャンプー・歯磨き粉・電池・レジ袋など)
-- fun: お菓子・嗜好品(スナック・チョコ・アイス・菓子パン・デザート・ジュース・炭酸・缶コーヒー・お酒・つまみ)
-- skip: 精算対象外(ポイント・値引きの単独行・小計・合計・お預り・お釣り・税の行など)。品目ではない行は items に入れないでください。
-
-${mem ? `この家庭で過去に直された分類(品名=分類、優先して使う):${mem}\n` : ""}
 ルール:
-- price は「その品目に実際に払った税込金額(円・整数)」。数量があれば数量分の合計。直後の値引き・割引行はその品目から差し引く。
-- 税抜表示のレシートなら、軽減税率(※や軽マークの品は8%、それ以外は10%)で税込にし、品目の合計がレシートの合計(税込)と一致するよう端数を最も高い品目で調整。
-- name はレシートの表記を読みやすくした短い品名(全角カナの略称はそのままでよい)。
-- date はレシートの日付 YYYY-MM-DD。読めなければ null。
-- total はレシートの合計金額(税込・ポイント利用前)。
-- store は店名(短く)。
+- name はレシートに書かれた品名(読みやすく整える程度。勝手に言い換えない)。
+- price はその品目に実際に払った税込金額(円・整数)。数量があれば数量分の合計。直後の値引き・割引行はその品目から差し引く。
+- reduced はその品目が軽減税率(8%)の対象かどうか。品名の横の「※」「＊」「軽」「★」などのマーク(レシート下部の「※印は軽減税率対象」のような説明に従う)や、8%対象としてまとめられた区分で判断する。わからなければ null。
+- 税抜表示のレシートなら、8%/10%で税込にし、品目の合計がレシートの合計(税込)と一致するよう端数を最も高い品目で調整する。
+- 小計・合計・税・お預り・お釣り・ポイントの行は items に入れない。
+- date はレシートの日付 YYYY-MM-DD。読めなければ null。total は合計金額(税込・ポイント利用前)。store は店名(短く)。
 
 JSONだけを返してください:
-{"store":"...","date":"YYYY-MM-DD","total":1234,"items":[{"name":"...","price":123,"cat":"food"}]}`;
+{"store":"...","date":"YYYY-MM-DD","total":1234,"items":[{"name":"...","price":123,"reduced":true}]}`;
+}
+const keyOf = s => String(s||"").normalize("NFKC").replace(/\s+/g,"").toLowerCase();
+function classify(name, reduced){
+  const k = keyOf(name);
+  if(k){
+    const exact = state.memory[normName(name)] || state.memory[k];
+    if(exact) return {cat:exact, src:"list"};
+    let best = null;
+    for(const [w,c] of Object.entries(state.memory)){ const kw = keyOf(w); if(kw.length>=2 && k.includes(kw) && (!best || kw.length>best[0].length)) best=[kw,c]; }
+    if(best) return {cat:best[1], src:"list"};
+  }
+  if(reduced===true) return {cat:"food", src:"tax8"};
+  if(reduced===false) return {cat:"daily", src:"tax10"};
+  return {cat:"food", src:"unknown"};
 }
 async function readFiles(files){
   for(const f of files){
@@ -535,18 +557,18 @@ async function readFiles(files){
     try{
       const img = await shrink(f);
       const out = await callClaude(buildPrompt(), img);
-      const items = (Array.isArray(out?.items)?out.items:[]).map(it => ({
-        name: String(it.name||"").slice(0,60), price: Math.round(+it.price||0),
-        cat: CATS[it.cat] && it.cat!=="me" && it.cat!=="him" ? it.cat : "food",
-      })).filter(it => it.name || it.price);
-      for(const it of items){ const k=normName(it.name); if(k && state.memory[k]) it.cat = state.memory[k]; it.ai = it.cat; }
+      const items = (Array.isArray(out?.items)?out.items:[]).map(it => {
+        const name = String(it.name||"").slice(0,60), reduced = it.reduced===true ? true : it.reduced===false ? false : null;
+        const c = classify(name, reduced);
+        return {name, price: Math.round(+it.price||0), reduced, cat:c.cat, src:c.src};
+      }).filter(it => it.name || it.price);
       state.pendings = state.pendings.filter(x=>x.id!==p.id);
       const r = {id:uid(), store:String(out?.store||"").slice(0,40), date:/^\d{4}-\d{2}-\d{2}$/.test(out?.date||"")?out.date:today(),
         total: Math.round(+out?.total||0)||null, payer: state.nextPayer||"me", items, createdAt:Date.now()};
       const sum = items.reduce((a,it)=>a+it.price,0);
-      if(items.length && r.total && sum===r.total){
-        await saveReceipt({...r, items: items.map(({name,price,cat})=>({name,price,cat}))});
-        toast(`${r.store||"レシート"} ${yen(sum)} を保存しました。違う分類はタップで直せます`);
+      if(items.length && r.total && sum===r.total && items.every(it=>it.src==="list")){
+        await saveReceipt({...r, items: items.map(({name,price,cat,reduced})=>({name,price,cat,reduced}))});
+        toast(`${r.store||"レシート"} ${yen(sum)} を保存しました(全部リストどおり)`);
       } else openEditor({...r, isNew:true});
     }catch(e){
       p.error = e?.code==="rate_limited" ? "混み合っています。少し待ってからもう一度" : e?.code==="bad_key" ? "APIキーが正しくありません。設定を確認してください" : e?.code==="network" ? "通信できませんでした。電波を確認してください" : e?.code==="server" ? "読み取りサービスが一時的に使えません。少し待ってからもう一度" : "写真が読めませんでした。明るく、まっすぐ撮り直してみてください";
@@ -583,6 +605,8 @@ function drawEditor(){
   if(!ed) return;
   const sum = ed.items.reduce((a,it)=>a+(+it.price||0),0);
   const diff = ed.total ? ed.total - sum : 0;
+  const SRC = {list:"リスト", tax8:"軽減8%→食費", tax10:"10%→日用品", unknown:"税率不明", manual:"変更"};
+  const unreg = ed.items.filter(it=>it.src && it.src!=="list" && it.src!=="manual").length;
   const pills = (i, cur) => CAT_ORDER.map(c => `<button class="cpill" style="--cc:var(${CATS[c].cc})" aria-pressed="${cur===c}" data-ic="${i}" data-c="${c}">${esc(c==="me"?nm("me")+"用":c==="him"?nm("him")+"用":CATS[c].short)}</button>`).join("") + `<button class="cpill x" data-del="${i}" aria-label="この品目を削除">削除</button>`;
   $("#sheet-root").innerHTML = `<div class="sheet-bg" id="sheet-bg"><div class="sheet" role="dialog" aria-label="レシートの編集">
     <div class="row between"><h2 style="font-size:18px">${ed.isNew?"読み取り結果を確認":"レシートを編集"}</h2><button class="btn ghost" id="ed-close">閉じる</button></div>
@@ -591,10 +615,11 @@ function drawEditor(){
       <div class="field"><label for="ed-date">日付</label><input class="inp" type="date" id="ed-date" value="${esc(ed.date)}"></div>
     </div>
     <div class="field"><label>払った人</label><div class="seg"><button class="me" data-payer="me" aria-pressed="${ed.payer!=="him"}">${esc(nm("me"))}</button><button class="him" data-payer="him" aria-pressed="${ed.payer==="him"}">${esc(nm("him"))}</button></div></div>
-    <div class="items">${ed.items.map((it,i)=>`<div class="item">
+    ${unreg?`<div class="check">リストにない品が <b>${unreg}</b> 件あります。娯楽費などに変えたい品だけタップして保存してください。保存すると次からこの分類で自動で分けます。</div>`:""}
+    <div class="items">${ed.items.map((it,i)=>`<div class="item${it.src && it.src!=="list" && it.src!=="manual"?" new":""}">
         <input class="inp nm" data-in="${i}" data-f="name" value="${esc(it.name)}" aria-label="品名" placeholder="品名">
         <input class="inp pr" data-in="${i}" data-f="price" inputmode="numeric" value="${esc(it.price)}" aria-label="金額">
-        <div class="cats">${pills(i,it.cat)}</div></div>`).join("")}</div>
+        <div class="cats">${it.src?`<span class="tag">${it.reduced?"軽 ":""}${esc(SRC[it.src]||"")}</span>`:(it.reduced?`<span class="tag">軽</span>`:"")}${pills(i,it.cat)}</div></div>`).join("")}</div>
     <button class="btn" id="ed-add">品目を追加</button>
     <div class="check ${diff?"bad":""}">
       <span>品目の合計 <b class="num">${yen(sum)}</b>${ed.total?` / レシート合計 <span class="num">${yen(ed.total)}</span>`:""}</span>
@@ -611,11 +636,13 @@ document.addEventListener("input", e => {
   if(ed && t.dataset.in){ const it = ed.items[+t.dataset.in]; if(t.dataset.f==="price"){ it.price = Math.round(+String(t.value).replace(/[^\d-]/g,"")||0); const ck=$(".check"); if(ck){ const pos=t.selectionStart; drawEditor(); const el=document.querySelector(`[data-in="${t.dataset.in}"][data-f="price"]`); el?.focus(); try{el?.setSelectionRange(pos,pos);}catch{} } } else it.name = t.value; }
   if(ed && t.id==="ed-store") ed.store = t.value;
   if(ed && t.id==="ed-date") ed.date = t.value;
+  if(t.id==="mem-q"){ renderSettings(); }
   if(t.id==="msg"){ $("#btn-line").href = "https://line.me/R/share?text=" + encodeURIComponent(t.value); }
 });
 document.addEventListener("change", e => {
   const t = e.target;
   if(t.dataset.share){ state.settings.shares[t.dataset.share] = +t.value; saveSettings().catch(()=>toast("保存できませんでした")); render(); }
+  if(t.dataset.memset!=null){ state.memory[t.dataset.memset] = t.value; saveMemory().catch(()=>{}); renderSettings(); return; }
   if(t.id==="api-key"){ state.apiKey = t.value.trim(); state.canImages = !!state.apiKey; try{ localStorage.setItem(LS+"-key", state.apiKey); }catch{} toast(state.apiKey?"APIキーを保存しました":"APIキーを消しました"); render(); }
   if(t.id==="model"){ state.model = t.value; try{ localStorage.setItem(LS+"-model", state.model); }catch{} }
   if(t.id==="import-file"){ const f=t.files[0]; t.value=""; if(f) importBackup(f); }
@@ -639,12 +666,14 @@ document.addEventListener("click", async e => {
   if(t.dataset.np){ state.nextPayer = t.dataset.np; renderReceipts(curUnsettled()); return; }
   if(t.id==="bk-export"){ downloadFile(`レシート帳バックアップ_${today()}.json`, new Blob([JSON.stringify({receipts:state.receipts,settlements:state.settlements,settings:state.settings,memory:state.memory},null,1)],{type:"application/json"})); return; }
   if(t.id==="bk-import"){ $("#import-file").click(); return; }
-  if(t.id==="mem-clear"){ state.memory = {}; await saveMemory().catch(()=>{}); render(); toast("リセットしました"); return; }
+  if(t.id==="mem-clear"){ if(t.dataset.sure){ state.memory = {}; await saveMemory().catch(()=>{}); render(); toast("リストを消しました"); } else { t.dataset.sure="1"; t.textContent="もう一度押すと全部消します"; } return; }
+  if(t.id==="mem-add"){ const w=$("#mem-word").value.trim(); if(!w){ $("#mem-word").focus(); return; } state.memory[w.slice(0,30)] = $("#mem-cat").value; $("#mem-word").value=""; await saveMemory().catch(()=>{}); renderSettings(); toast(`「${w}」を追加しました`); return; }
+  if(t.dataset.memdel!=null){ delete state.memory[t.dataset.memdel]; await saveMemory().catch(()=>{}); renderSettings(); return; }
   // editor
   if(!ed) return;
   if(t.id==="ed-close"){ closeEditor(); return; }
   if(t.dataset.payer){ ed.payer = t.dataset.payer; drawEditor(); return; }
-  if(t.dataset.ic){ ed.items[+t.dataset.ic].cat = t.dataset.c; drawEditor(); return; }
+  if(t.dataset.ic){ const it=ed.items[+t.dataset.ic]; it.cat = t.dataset.c; it.src = "manual"; drawEditor(); return; }
   if(t.dataset.del){ ed.items.splice(+t.dataset.del,1); drawEditor(); return; }
   if(t.id==="ed-add"){ ed.items.push({name:"",price:0,cat:"food"}); drawEditor(); document.querySelectorAll('[data-f="name"]').forEach((el,i,a)=>{ if(i===a.length-1) el.focus(); }); return; }
   if(t.id==="ed-fix"){ const sum = ed.items.reduce((a,it)=>a+(+it.price||0),0); const diff = ed.total-sum; if(ed.items.length){ const big = ed.items.reduce((a,it)=>(+it.price>+a.price?it:a)); big.price += diff; } drawEditor(); return; }
@@ -658,11 +687,15 @@ $("#file").addEventListener("change", e => { const fs=[...e.target.files]; e.tar
 
 async function commitEditor(){
   const r = {...ed}; delete r.isNew;
-  r.items = r.items.filter(it => it.name.trim() || it.price).map(it => { const o = {name:it.name.trim(), price:Math.round(+it.price||0), cat:it.cat}; return o; });
+  r.items = r.items.filter(it => it.name.trim() || it.price).map(it => { const o = {name:it.name.trim(), price:Math.round(+it.price||0), cat:it.cat}; if(it.reduced!=null) o.reduced = it.reduced; return o; });
   if(!r.items.length){ toast("品目がありません"); return; }
   let memChanged = false;
-  for(const it of ed.items){ const k = normName(it.name); if(k && (it.ai ? it.ai!==it.cat : state.memory[k] && state.memory[k]!==it.cat)){ state.memory[k] = it.cat; memChanged = true; } }
-  const keys = Object.keys(state.memory); if(keys.length>300) for(const k of keys.slice(0,keys.length-300)) delete state.memory[k];
+  for(const it of ed.items){
+    const k = normName(it.name); if(!k) continue;
+    // register new products, and anything whose category was changed by hand
+    if(it.src==="manual" || (it.src && it.src!=="list")){ if(state.memory[k]!==it.cat){ delete state.memory[k]; state.memory[k] = it.cat; memChanged = true; } }
+  }
+  const keys = Object.keys(state.memory); if(keys.length>1500) for(const k of keys.slice(0,keys.length-1500)) delete state.memory[k];
   r.total = r.total || null;
   try{ await saveReceipt(r); if(memChanged) await saveMemory(); closeEditor(); toast("保存しました"); }
   catch(err){ toast(err?.code==="permission_denied" ? "保存する権限がありません。編集できる権限で共有してもらってください" : "保存できませんでした"); }
