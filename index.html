@@ -279,11 +279,20 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
       <div id="memory" class="small"></div>
     </div>
     <div class="card" style="display:flex;flex-direction:column;gap:10px">
-      <h2 style="font-size:16px">写真の読み取り(Claude API)</h2>
-      <p class="small muted" style="margin:0">Anthropic の API キーを入れると、写真からの読み取りが使えます。キーはこの端末のブラウザの中だけに保存され、ほかへは送られません(読み取りのときに Anthropic へ送るだけです)。</p>
-      <div class="field"><label for="api-key">API キー</label><input class="inp" id="api-key" type="password" autocomplete="off" placeholder="sk-ant-..."></div>
+      <h2 style="font-size:16px">写真の読み取り</h2>
+      <div class="field"><label for="provider">読み取りに使うAI</label>
+        <select class="inp" id="provider"><option value="gemini">Google Gemini(無料枠)</option><option value="claude">Claude(有料・1枚ごとに課金)</option></select></div>
+      <div id="pv-gemini" style="display:flex;flex-direction:column;gap:10px">
+        <p class="small muted" style="margin:0">Google AI Studio で無料の API キーを作って貼ってください。キーはこの端末のブラウザの中だけに保存されます。無料枠では、送ったレシートの画像が Google の AI の改善に使われることがあります。</p>
+        <div class="field"><label for="gkey">Gemini の API キー</label><input class="inp" id="gkey" type="password" autocomplete="off" placeholder="AIza..."></div>
+        <p class="small muted" style="margin:0" id="gmodel-note"></p>
+      </div>
+      <div id="pv-claude" style="display:flex;flex-direction:column;gap:10px">
+      <p class="small muted" style="margin:0">Anthropic の API キーを入れると使えます。キーはこの端末のブラウザの中だけに保存されます。</p>
+      <div class="field"><label for="api-key">Claude の API キー</label><input class="inp" id="api-key" type="password" autocomplete="off" placeholder="sk-ant-..."></div>
       <div class="field"><label for="model">読み取りに使うモデル</label>
         <select class="inp" id="model"><option value="claude-opus-5-5">Claude Opus 5.5(正確・1枚 数円)</option><option value="claude-haiku-5-5">Claude Haiku 5.5(安い・1枚 1円未満)</option></select></div>
+      </div>
     </div>
     <div class="card" style="display:flex;flex-direction:column;gap:10px">
       <h2 style="font-size:16px">バックアップ</h2>
@@ -364,7 +373,8 @@ function setSync(on, text){ $("#syncdot").classList.toggle("on", on); $("#syncte
 function boot(){
   lsLoad(); state.mode="local"; state.isOwner=true;
   try{ state.apiKey = localStorage.getItem(LS+"-key")||""; state.model = localStorage.getItem(LS+"-model")||"claude-opus-5-5"; }catch{ state.apiKey=""; state.model="claude-opus-5-5"; }
-  state.canImages = !!state.apiKey; state.nextPayer="me";
+  try{ state.gkey = localStorage.getItem(LS+"-gkey")||""; state.provider = localStorage.getItem(LS+"-provider") || (state.apiKey ? "claude" : "gemini"); state.gmodel = localStorage.getItem(LS+"-gmodel")||""; }catch{ state.gkey=""; state.provider="gemini"; }
+  updateCanImages(); state.nextPayer="me";
   setSync(false,"この端末に保存"); render();
 }
 function fallbackLocal(){ if(state.mode==="db") return; state.mode="local"; lsLoad(); setSync(false,"この端末だけに保存"); render(); }
@@ -409,7 +419,7 @@ function renderReceipts(list){
   for(const b of document.querySelectorAll("[data-np]")){ b.setAttribute("aria-pressed", b.dataset.np===state.nextPayer); b.textContent = nm(b.dataset.np); }
   $("#photo-hint").textContent = state.canImages
     ? "軽減税率(8%)の品は食費、10%の品は日用品にして、品名リストにある品はリストどおりに分けます。"
-    : "写真の読み取りを使うには「設定」で API キーを入れてください。手入力はいつでもできます。";
+    : "写真の読み取りを使うには「設定」で API キーを入れてください(Google Gemini なら無料)。手入力はいつでもできます。";
   $("#pendings").innerHTML = state.pendings.map(p => p.error
     ? `<div class="pending err"><span>「${esc(p.name)}」を読み取れませんでした:${esc(p.error)}</span><button class="btn ghost" data-dismiss="${p.id}">閉じる</button></div>`
     : `<div class="pending"><span class="spin"></span><span>レシートを読み取り中… ${esc(p.name)}</span></div>`).join("");
@@ -511,6 +521,10 @@ function renderSettings(){
   $("#who-note").textContent = `${nm("him")}が払ったレシートは、LINEで写真を送ってもらって、「${nm("him")}」を選んでから読み込めばOKです。`;
   if(document.activeElement?.id!=="api-key") $("#api-key").value = state.apiKey||"";
   $("#model").value = state.model||"claude-opus-5-5";
+  $("#provider").value = state.provider;
+  $("#pv-gemini").hidden = state.provider!=="gemini"; $("#pv-claude").hidden = state.provider!=="claude";
+  if(document.activeElement?.id!=="gkey") $("#gkey").value = state.gkey||"";
+  $("#gmodel-note").textContent = state.gmodel ? `使用中のモデル:${state.gmodel.replace("models/","")}` : "";
 }
 
 /* ---------- reading receipts ---------- */
@@ -556,7 +570,7 @@ async function readFiles(files){
     const p = {id:uid(), name:f.name||"写真"}; state.pendings.push(p); renderReceipts(curUnsettled());
     try{
       const img = await shrink(f);
-      const out = await callClaude(buildPrompt(), img);
+      const out = state.provider==="gemini" ? await callGemini(buildPrompt(), img) : await callClaude(buildPrompt(), img);
       const items = (Array.isArray(out?.items)?out.items:[]).map(it => {
         const name = String(it.name||"").slice(0,60), reduced = it.reduced===true ? true : it.reduced===false ? false : null;
         const c = classify(name, reduced);
@@ -571,12 +585,44 @@ async function readFiles(files){
         toast(`${r.store||"レシート"} ${yen(sum)} を保存しました(全部リストどおり)`);
       } else openEditor({...r, isNew:true});
     }catch(e){
-      p.error = e?.code==="rate_limited" ? "混み合っています。少し待ってからもう一度" : e?.code==="bad_key" ? "APIキーが正しくありません。設定を確認してください" : e?.code==="network" ? "通信できませんでした。電波を確認してください" : e?.code==="server" ? "読み取りサービスが一時的に使えません。少し待ってからもう一度" : "写真が読めませんでした。明るく、まっすぐ撮り直してみてください";
+      p.error = e?.code==="rate_limited" ? "混み合っています。少し待ってからもう一度" : e?.code==="quota" ? "無料枠の回数を使い切りました。少し時間をおくか、明日もう一度" : e?.code==="bad_key" ? "APIキーが正しくありません。設定を確認してください" : e?.code==="network" ? "通信できませんでした。電波を確認してください" : e?.code==="server" ? "読み取りサービスが一時的に使えません。少し待ってからもう一度" : "写真が読めませんでした。明るく、まっすぐ撮り直してみてください";
     }
     renderReceipts(curUnsettled());
   }
 }
 async function blobToBase64(b){ return await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result).split(",")[1]); fr.onerror=rej; fr.readAsDataURL(b); }); }
+function updateCanImages(){ state.canImages = state.provider==="gemini" ? !!state.gkey : !!state.apiKey; }
+const GEM = "https://generativelanguage.googleapis.com/v1beta/";
+async function pickGeminiModel(){
+  if(state.gmodel) return state.gmodel;
+  let res;
+  try{ res = await fetch(GEM+"models?pageSize=200&key="+encodeURIComponent(state.gkey)); }catch{ throw {code:"network"}; }
+  if(!res.ok) throw {code: res.status===400||res.status===403 ? "bad_key" : "server"};
+  const j = await res.json();
+  const ok = (j.models||[]).filter(m => (m.supportedGenerationMethods||[]).includes("generateContent"));
+  const ver = n => { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : 0; };
+  // prefer the newest stable "flash" model (fast, generous free tier), avoiding preview/lite/special variants
+  const flash = ok.map(m=>m.name).filter(n => /gemini-[\d.]+-flash$/.test(n));
+  const anyFlash = ok.map(m=>m.name).filter(n => /flash/.test(n) && !/(image|tts|audio|live|embedding)/.test(n));
+  const pick = (flash.length?flash:anyFlash).sort((a,b)=>ver(b)-ver(a))[0];
+  if(!pick) throw {code:"server"};
+  state.gmodel = pick; try{ localStorage.setItem(LS+"-gmodel", pick); }catch{}
+  return pick;
+}
+async function callGemini(prompt, img, retried){
+  const model = await pickGeminiModel();
+  const body = { contents:[{ parts:[ {inline_data:{mime_type: img.type||"image/jpeg", data: await blobToBase64(img)}}, {text: prompt} ] }],
+    generationConfig:{ responseMimeType:"application/json", temperature:0 } };
+  let res;
+  try{ res = await fetch(GEM+model+":generateContent?key="+encodeURIComponent(state.gkey), {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify(body)}); }
+  catch{ throw {code:"network"}; }
+  if(res.status===404 && !retried){ state.gmodel=""; try{ localStorage.removeItem(LS+"-gmodel"); }catch{} return callGemini(prompt, img, true); }
+  if(!res.ok){ let t=""; try{ t = await res.text(); }catch{} throw {code: /API_KEY_INVALID|API key not valid/.test(t) || res.status===403 ? "bad_key" : res.status===429 ? "quota" : res.status>=500 ? "server" : "parse"}; }
+  const j = await res.json();
+  const text = (j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");
+  const m = text.match(/\{[\s\S]*\}/); if(!m) throw {code:"parse"};
+  try{ return JSON.parse(m[0]); }catch{ throw {code:"parse"}; }
+}
 async function callClaude(prompt, img){
   const model = state.model || "claude-opus-5-5";
   const body = { model, max_tokens: 16000, output_config:{effort:"low"},
@@ -643,7 +689,9 @@ document.addEventListener("change", e => {
   const t = e.target;
   if(t.dataset.share){ state.settings.shares[t.dataset.share] = +t.value; saveSettings().catch(()=>toast("保存できませんでした")); render(); }
   if(t.dataset.memset!=null){ state.memory[t.dataset.memset] = t.value; saveMemory().catch(()=>{}); renderSettings(); return; }
-  if(t.id==="api-key"){ state.apiKey = t.value.trim(); state.canImages = !!state.apiKey; try{ localStorage.setItem(LS+"-key", state.apiKey); }catch{} toast(state.apiKey?"APIキーを保存しました":"APIキーを消しました"); render(); }
+  if(t.id==="provider"){ state.provider = t.value; try{ localStorage.setItem(LS+"-provider", state.provider); }catch{} updateCanImages(); render(); }
+  if(t.id==="gkey"){ state.gkey = t.value.trim(); state.gmodel=""; try{ localStorage.setItem(LS+"-gkey", state.gkey); localStorage.removeItem(LS+"-gmodel"); }catch{} updateCanImages(); toast(state.gkey?"APIキーを保存しました":"APIキーを消しました"); render(); }
+  if(t.id==="api-key"){ state.apiKey = t.value.trim(); updateCanImages(); try{ localStorage.setItem(LS+"-key", state.apiKey); }catch{} toast(state.apiKey?"APIキーを保存しました":"APIキーを消しました"); render(); }
   if(t.id==="model"){ state.model = t.value; try{ localStorage.setItem(LS+"-model", state.model); }catch{} }
   if(t.id==="import-file"){ const f=t.files[0]; t.value=""; if(f) importBackup(f); }
   if(t.id==="n-me"||t.id==="n-him"){ state.settings.names[t.id==="n-me"?"me":"him"] = t.value.trim().slice(0,12) || (t.id==="n-me"?"わたし":"彼"); saveSettings().catch(()=>toast("保存できませんでした")); render(); }
