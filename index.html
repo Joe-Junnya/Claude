@@ -623,6 +623,7 @@ async function readOne(group){
       } else openEditor({...r, isNew:true});
     }catch(e){
       p.error = e?.code==="rate_limited" ? "混み合っています。少し待ってからもう一度" : e?.code==="quota" ? "無料枠の回数を使い切りました。少し時間をおくか、明日もう一度" : e?.code==="bad_key" ? "APIキーが正しくありません。設定を確認してください" : e?.code==="network" ? "通信できませんでした。電波を確認してください" : e?.code==="server" ? "読み取りサービスが一時的に使えません。少し待ってからもう一度" : "写真が読めませんでした。明るく、まっすぐ撮り直してみてください";
+      if(e?.detail) p.error += `(詳細:${e.detail})`;
     }
     renderReceipts(curUnsettled());
   }
@@ -643,38 +644,56 @@ function autoDelete(){
 }
 function updateCanImages(){ state.canImages = state.provider==="gemini" ? !!state.gkey : !!state.apiKey; }
 const GEM = "https://generativelanguage.googleapis.com/v1beta/";
-async function pickGeminiModel(){
-  if(state.gmodel) return state.gmodel;
+async function geminiCandidates(){
+  if(state.gcands) return state.gcands;
   let res;
   try{ res = await fetch(GEM+"models?pageSize=200&key="+encodeURIComponent(state.gkey)); }catch{ throw {code:"network"}; }
-  if(!res.ok) throw {code: res.status===400||res.status===403 ? "bad_key" : "server"};
+  if(!res.ok){ const d = await errDetail(res); throw {code: res.status===400||res.status===403 ? "bad_key" : "server", detail:d}; }
   const j = await res.json();
-  const ok = (j.models||[]).filter(m => (m.supportedGenerationMethods||[]).includes("generateContent"));
+  const names = (j.models||[]).filter(m => (m.supportedGenerationMethods||[]).includes("generateContent")).map(m=>m.name)
+    .filter(n => /gemini/.test(n) && !/(image|tts|audio|live|embedding|thinking|exp|robotics|computer)/.test(n));
   const ver = n => { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : 0; };
-  // prefer the newest stable "flash" model (fast, generous free tier), avoiding preview/lite/special variants
-  const flash = ok.map(m=>m.name).filter(n => /gemini-[\d.]+-flash$/.test(n));
-  const anyFlash = ok.map(m=>m.name).filter(n => /flash/.test(n) && !/(image|tts|audio|live|embedding)/.test(n));
-  const pick = (flash.length?flash:anyFlash).sort((a,b)=>ver(b)-ver(a))[0];
-  if(!pick) throw {code:"server"};
-  state.gmodel = pick; try{ localStorage.setItem(LS+"-gmodel", pick); }catch{}
-  return pick;
+  // order: stable flash (newest first) -> stable flash-lite -> preview flash -> anything else
+  const rank = n => /-flash$/.test(n) ? 0 : /-flash-lite$/.test(n) ? 1 : /flash/.test(n) && !/preview/.test(n) ? 2 : /flash/.test(n) ? 3 : 4;
+  const list = names.sort((a,b)=> rank(a)-rank(b) || ver(b)-ver(a)).slice(0,6);
+  if(state.gmodel && list.includes(state.gmodel)){ list.splice(list.indexOf(state.gmodel),1); list.unshift(state.gmodel); }
+  if(!list.length) throw {code:"server", detail:"使えるGeminiのモデルが見つかりません"};
+  state.gcands = list; return list;
 }
-async function callGemini(prompt, imgs, retried){
-  const model = await pickGeminiModel();
+async function errDetail(res){
+  try{ const t = await res.text(); let m = t; try{ m = JSON.parse(t)?.error?.message || t; }catch{} return `${res.status} ${String(m).slice(0,140)}`; }catch{ return String(res.status); }
+}
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+async function callGemini(prompt, imgs){
   const parts = [];
   for(const img of imgs) parts.push({inline_data:{mime_type: img.type||"image/jpeg", data: await blobToBase64(img)}});
   parts.push({text: prompt});
-  const body = { contents:[{ parts }],
-    generationConfig:{ responseMimeType:"application/json", temperature:0 } };
-  let res;
-  try{ res = await fetch(GEM+model+":generateContent?key="+encodeURIComponent(state.gkey), {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify(body)}); }
-  catch{ throw {code:"network"}; }
-  if(res.status===404 && !retried){ state.gmodel=""; try{ localStorage.removeItem(LS+"-gmodel"); }catch{} return callGemini(prompt, imgs, true); }
-  if(!res.ok){ let t=""; try{ t = await res.text(); }catch{} throw {code: /API_KEY_INVALID|API key not valid/.test(t) || res.status===403 ? "bad_key" : res.status===429 ? "quota" : res.status>=500 ? "server" : "parse"}; }
-  const j = await res.json();
-  const text = (j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");
-  const m = text.match(/\{[\s\S]*\}/); if(!m) throw {code:"parse"};
-  try{ return JSON.parse(m[0]); }catch{ throw {code:"parse"}; }
+  const body = JSON.stringify({ contents:[{ parts }], generationConfig:{ responseMimeType:"application/json", temperature:0 } });
+  const cands = await geminiCandidates();
+  let last = {code:"server"}, quota = 0;
+  for(const model of cands){
+    for(let attempt=0; attempt<2; attempt++){
+      let res;
+      try{ res = await fetch(GEM+model+":generateContent?key="+encodeURIComponent(state.gkey), {method:"POST", headers:{"content-type":"application/json"}, body}); }
+      catch{ throw {code:"network"}; }
+      if(res.ok){
+        const j = await res.json();
+        const text = (j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");
+        const m = text.match(/\{[\s\S]*\}/);
+        if(!m){ last = {code:"parse", detail: j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || "空の返事"}; break; }
+        try{ const out = JSON.parse(m[0]); if(state.gmodel!==model){ state.gmodel = model; try{ localStorage.setItem(LS+"-gmodel", model); }catch{} } return out; }
+        catch{ last = {code:"parse", detail:"返事の形が読めません"}; break; }
+      }
+      const d = await errDetail(res);
+      if(res.status===400 && /API_KEY_INVALID|API key not valid/.test(d)) throw {code:"bad_key", detail:d};
+      if(res.status===403) throw {code:"bad_key", detail:d};
+      if(res.status===429){ quota++; last = {code:"quota", detail:d}; break; }        // quotas are per model: try the next one
+      if(res.status>=500){ last = {code:"server", detail:d}; if(attempt===0){ await sleep(2000); continue; } break; }
+      last = {code:"server", detail:d}; break;                                     // 404 etc: try the next model
+    }
+  }
+  if(quota===cands.length) throw last;
+  throw last;
 }
 async function callClaude(prompt, imgs){
   const model = state.model || "claude-opus-5-5";
@@ -746,7 +765,7 @@ document.addEventListener("change", e => {
   if(t.dataset.share){ state.settings.shares[t.dataset.share] = +t.value; saveSettings().catch(()=>toast("保存できませんでした")); render(); }
   if(t.dataset.memset!=null){ state.memory[t.dataset.memset] = t.value; saveMemory().catch(()=>{}); renderSettings(); return; }
   if(t.id==="provider"){ state.provider = t.value; try{ localStorage.setItem(LS+"-provider", state.provider); }catch{} updateCanImages(); render(); }
-  if(t.id==="gkey"){ state.gkey = t.value.trim(); state.gmodel=""; try{ localStorage.setItem(LS+"-gkey", state.gkey); localStorage.removeItem(LS+"-gmodel"); }catch{} updateCanImages(); toast(state.gkey?"APIキーを保存しました":"APIキーを消しました"); render(); }
+  if(t.id==="gkey"){ state.gkey = t.value.trim(); state.gmodel=""; state.gcands=null; try{ localStorage.setItem(LS+"-gkey", state.gkey); localStorage.removeItem(LS+"-gmodel"); }catch{} updateCanImages(); toast(state.gkey?"APIキーを保存しました":"APIキーを消しました"); render(); }
   if(t.id==="api-key"){ state.apiKey = t.value.trim(); updateCanImages(); try{ localStorage.setItem(LS+"-key", state.apiKey); }catch{} toast(state.apiKey?"APIキーを保存しました":"APIキーを消しました"); render(); }
   if(t.id==="model"){ state.model = t.value; try{ localStorage.setItem(LS+"-model", state.model); }catch{} }
   if(t.id==="import-file"){ const f=t.files[0]; t.value=""; if(f) importBackup(f); }
