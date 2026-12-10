@@ -171,6 +171,7 @@ table.brk tr:last-child td{border-bottom:0}
 .check{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--bg);font-size:14px;flex-wrap:wrap}
 .check.bad{background:var(--warn-soft);color:var(--warn)}
 .thumb{max-height:120px;border-radius:8px;border:1px solid var(--line)}
+#parts-thumbs img{height:64px;width:auto;border-radius:6px;border:1px solid var(--line);object-fit:cover}
 .sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .sec-h h2{font-size:16px}
 details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
@@ -194,6 +195,12 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
         <button class="btn" id="btn-manual" title="手入力">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>手入力
         </button>
+      </div>
+      <div class="row wrapr"><span class="small muted">写真の枚数</span><div class="seg" id="long-mode"><button class="me" data-long="0" aria-pressed="true">1枚ずつ</button><button class="me" data-long="1" aria-pressed="false">長いレシートを分けて撮る</button></div></div>
+      <div id="parts" class="check" hidden style="flex-direction:column;align-items:stretch">
+        <div class="row wrapr" id="parts-thumbs" style="gap:6px"></div>
+        <span id="parts-text"></span>
+        <div class="row wrapr"><button class="btn" id="parts-more">続きを撮る・選ぶ</button><button class="btn primary" id="parts-go">この写真で読み取る</button><button class="btn ghost" id="parts-cancel">やめる</button></div>
       </div>
       <div class="row wrapr"><span class="small muted">これから読むレシートを払った人</span><div class="seg" id="next-payer"><button class="me" data-np="me" aria-pressed="true">わたし</button><button class="him" data-np="him" aria-pressed="false">彼</button></div></div>
       <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
@@ -563,8 +570,11 @@ async function shrink(file){
     return await new Promise(res => cv.toBlob(b => res(b||file), "image/jpeg", 0.85));
   }catch{ return file; }
 }
-function buildPrompt(){
-  return `この画像は日本のレシートです。品目を読み取ってください。分類はしないでください。
+function buildPrompt(n){
+  const head = n>1
+    ? `この${n}枚の画像は、1枚の長い日本のレシートを上から順に分けて撮ったものです(1枚目がいちばん上)。画像の境目では同じ行が重なって写っていることがあるので、同じ品目を二重に数えないでください。全部で1枚のレシートとして品目を読み取ってください。分類はしないでください。`
+    : `この画像は日本のレシートです。品目を読み取ってください。分類はしないでください。`;
+  return `${head}
 
 ルール:
 - name はレシートに書かれた品名(読みやすく整える程度。勝手に言い換えない)。
@@ -591,12 +601,13 @@ function classify(name, reduced){
   if(reduced===false) return {cat:"daily", src:"tax10"};
   return {cat:"food", src:"unknown"};
 }
-async function readFiles(files){
-  for(const f of files){
-    const p = {id:uid(), name:f.name||"写真"}; state.pendings.push(p); renderReceipts(curUnsettled());
+async function readFiles(files){ for(const f of files) await readOne([f]); }
+async function readOne(group){
+  {
+    const p = {id:uid(), name: group.length>1 ? `長いレシート(写真${group.length}枚)` : (group[0].name||"写真")}; state.pendings.push(p); renderReceipts(curUnsettled());
     try{
-      const img = await shrink(f);
-      const out = state.provider==="gemini" ? await callGemini(buildPrompt(), img) : await callClaude(buildPrompt(), img);
+      const imgs = []; for(const f of group) imgs.push(await shrink(f));
+      const out = state.provider==="gemini" ? await callGemini(buildPrompt(imgs.length), imgs) : await callClaude(buildPrompt(imgs.length), imgs);
       const items = (Array.isArray(out?.items)?out.items:[]).map(it => {
         const name = String(it.name||"").slice(0,60), reduced = it.reduced===true ? true : it.reduced===false ? false : null;
         const c = classify(name, reduced);
@@ -648,25 +659,28 @@ async function pickGeminiModel(){
   state.gmodel = pick; try{ localStorage.setItem(LS+"-gmodel", pick); }catch{}
   return pick;
 }
-async function callGemini(prompt, img, retried){
+async function callGemini(prompt, imgs, retried){
   const model = await pickGeminiModel();
-  const body = { contents:[{ parts:[ {inline_data:{mime_type: img.type||"image/jpeg", data: await blobToBase64(img)}}, {text: prompt} ] }],
+  const parts = [];
+  for(const img of imgs) parts.push({inline_data:{mime_type: img.type||"image/jpeg", data: await blobToBase64(img)}});
+  parts.push({text: prompt});
+  const body = { contents:[{ parts }],
     generationConfig:{ responseMimeType:"application/json", temperature:0 } };
   let res;
   try{ res = await fetch(GEM+model+":generateContent?key="+encodeURIComponent(state.gkey), {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify(body)}); }
   catch{ throw {code:"network"}; }
-  if(res.status===404 && !retried){ state.gmodel=""; try{ localStorage.removeItem(LS+"-gmodel"); }catch{} return callGemini(prompt, img, true); }
+  if(res.status===404 && !retried){ state.gmodel=""; try{ localStorage.removeItem(LS+"-gmodel"); }catch{} return callGemini(prompt, imgs, true); }
   if(!res.ok){ let t=""; try{ t = await res.text(); }catch{} throw {code: /API_KEY_INVALID|API key not valid/.test(t) || res.status===403 ? "bad_key" : res.status===429 ? "quota" : res.status>=500 ? "server" : "parse"}; }
   const j = await res.json();
   const text = (j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");
   const m = text.match(/\{[\s\S]*\}/); if(!m) throw {code:"parse"};
   try{ return JSON.parse(m[0]); }catch{ throw {code:"parse"}; }
 }
-async function callClaude(prompt, img){
+async function callClaude(prompt, imgs){
   const model = state.model || "claude-opus-5-5";
   const body = { model, max_tokens: 16000, output_config:{effort:"low"},
     messages:[{role:"user", content:[
-      {type:"image", source:{type:"base64", media_type: img.type||"image/jpeg", data: await blobToBase64(img)}},
+      ...(await Promise.all(imgs.map(async img => ({type:"image", source:{type:"base64", media_type: img.type||"image/jpeg", data: await blobToBase64(img)}})))),
       {type:"text", text: prompt}]}] };
   const headers = {"content-type":"application/json","x-api-key":state.apiKey,"anthropic-version":"2026-10-21","anthropic-dangerous-direct-browser-access":"true"};
   if(model==="claude-opus-5-5"){ body.fallbacks = "default"; headers["anthropic-beta"]="server-side-fallback-2026-07-01"; }
@@ -684,8 +698,9 @@ const curUnsettled = () => state.receipts.filter(r=>!r.settledAt).sort((a,b)=>(b
 
 /* ---------- editor sheet ---------- */
 let ed = null;
-function openEditor(r){ ed = structuredClone(r); ed.items = ed.items || []; drawEditor(); }
-function closeEditor(){ ed = null; $("#sheet-root").innerHTML = ""; }
+const edQueue = [];
+function openEditor(r){ if(ed && r.isNew){ edQueue.push(r); toast(`確認待ちのレシートがあと${edQueue.length}枚あります`); return; } ed = structuredClone(r); ed.items = ed.items || []; drawEditor(); }
+function closeEditor(){ ed = null; $("#sheet-root").innerHTML = ""; if(edQueue.length) setTimeout(()=>openEditor(edQueue.shift()), 150); }
 function drawEditor(){
   if(!ed) return;
   const sum = ed.items.reduce((a,it)=>a+(+it.price||0),0);
@@ -752,6 +767,10 @@ document.addEventListener("click", async e => {
   if(t.id==="sc-yes"){ await doSettle(); return; }
   if(t.id==="bk-copy"){ copy(monthSummary(), "月のまとめをコピーしました"); return; }
   if(t.id==="bk-csv"){ await saveCSV(); return; }
+  if(t.dataset.long!=null){ state.longMode = t.dataset.long==="1"; if(!state.longMode) state.parts=[]; renderParts(); return; }
+  if(t.id==="parts-more"){ $("#file").click(); return; }
+  if(t.id==="parts-cancel"){ state.parts=[]; renderParts(); return; }
+  if(t.id==="parts-go"){ const g=[...state.parts]; state.parts=[]; state.longMode=false; renderParts(); readOne(g); return; }
   if(t.dataset.np){ state.nextPayer = t.dataset.np; renderReceipts(curUnsettled()); return; }
   if(t.id==="bk-export"){ downloadFile(`レシート帳バックアップ_${today()}.json`, new Blob([JSON.stringify({receipts:state.receipts,settlements:state.settlements,settings:state.settings,memory:state.memory},null,1)],{type:"application/json"})); return; }
   if(t.id==="bk-import"){ $("#import-file").click(); return; }
@@ -772,7 +791,24 @@ document.addEventListener("click", async e => {
 });
 document.addEventListener("click", e => { if(e.target.id==="sheet-bg") closeEditor(); });
 document.addEventListener("keydown", e => { if(e.key==="Escape" && ed) closeEditor(); });
-$("#file").addEventListener("change", e => { const fs=[...e.target.files]; e.target.value=""; if(fs.length && state.canImages) readFiles(fs); });
+$("#file").addEventListener("change", e => {
+  const fs=[...e.target.files]; e.target.value=""; if(!fs.length || !state.canImages) return;
+  if(state.longMode){ state.parts.push(...fs); renderParts(); } else readFiles(fs);
+});
+state.parts = []; state.longMode = false;
+function renderParts(){
+  for(const b of document.querySelectorAll("[data-long]")) b.setAttribute("aria-pressed", String(+b.dataset.long===(state.longMode?1:0)));
+  const box = $("#parts"); box.hidden = !state.longMode;
+  $("#btn-photo").lastChild.textContent = state.longMode ? (state.parts.length ? " 続きを撮る・選ぶ" : " 1枚目(いちばん上)を撮る・選ぶ") : " レシートを撮る・選ぶ";
+  if(!state.longMode) return;
+  const th = $("#parts-thumbs"); for(const u of state.partUrls||[]) URL.revokeObjectURL(u);
+  state.partUrls = state.parts.map(f=>URL.createObjectURL(f));
+  th.innerHTML = ""; state.partUrls.forEach((u,i)=>{ const im=document.createElement("img"); im.src=u; im.alt=(i+1)+"枚目"; th.appendChild(im); });
+  $("#parts-text").textContent = state.parts.length
+    ? `${state.parts.length}枚撮りました。続きがあれば上から順に撮って、最後まで撮れたら「この写真で読み取る」を押してください。境目は2〜3行重なるように撮ると読み落としがありません。`
+    : `レシートの上から順に、何枚かに分けて撮ります。境目は2〜3行重なるように撮ってください。`;
+  $("#parts-go").disabled = !state.parts.length; $("#parts-more").hidden = !state.parts.length;
+}
 
 async function commitEditor(){
   const r = {...ed}; delete r.isNew;
