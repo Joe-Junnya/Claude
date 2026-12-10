@@ -272,6 +272,12 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
       <div id="shares"></div>
     </div>
     <div class="card" style="display:flex;flex-direction:column;gap:8px">
+      <h2 style="font-size:16px">古いレシートの自動削除</h2>
+      <div class="share-row" style="border:0"><span class="small muted">精算済みのレシートを、日付から</span>
+        <select class="inp" id="keep" aria-label="残す期間"><option value="1">1か月後に消す</option><option value="2">2か月後に消す</option><option value="3">3か月後に消す</option><option value="6">6か月後に消す</option><option value="12">1年後に消す</option><option value="0">消さない</option></select></div>
+      <p class="small muted" style="margin:0">アプリを開いたときに自動で消えます。未精算のレシートと品名リストは消えません。消えた月は家計簿にも出なくなるので、残したい月は先に「CSVで保存」してください。</p>
+    </div>
+    <div class="card" style="display:flex;flex-direction:column;gap:8px">
       <h2 style="font-size:16px">品名リスト</h2>
       <p class="small muted" style="margin:0">ここにある言葉を含む品は、税率より優先してこの分類になります。レシートを保存すると品名が自動で追加されます。「ポテチ」「チョコ」のような短い言葉を登録すると、まとめて当てはまります。</p>
       <div class="mem-add"><input class="inp" id="mem-word" placeholder="例:チョコ"><select class="inp" id="mem-cat" aria-label="分類"></select><button class="btn" id="mem-add">追加</button></div>
@@ -375,6 +381,7 @@ function boot(){
   try{ state.apiKey = localStorage.getItem(LS+"-key")||""; state.model = localStorage.getItem(LS+"-model")||"claude-opus-5-5"; }catch{ state.apiKey=""; state.model="claude-opus-5-5"; }
   try{ state.gkey = localStorage.getItem(LS+"-gkey")||""; state.provider = localStorage.getItem(LS+"-provider") || (state.apiKey ? "claude" : "gemini"); state.gmodel = localStorage.getItem(LS+"-gmodel")||""; }catch{ state.gkey=""; state.provider="gemini"; }
   updateCanImages(); state.nextPayer="me";
+  autoDelete();
   setSync(false,"この端末に保存"); render();
 }
 function fallbackLocal(){ if(state.mode==="db") return; state.mode="local"; lsLoad(); setSync(false,"この端末だけに保存"); render(); }
@@ -540,6 +547,7 @@ function renderSettings(){
   if(document.activeElement?.id!=="api-key") $("#api-key").value = state.apiKey||"";
   $("#model").value = state.model||"claude-opus-5-5";
   $("#provider").value = state.provider;
+  $("#keep").value = String(keepMonths());
   $("#pv-gemini").hidden = state.provider!=="gemini"; $("#pv-claude").hidden = state.provider!=="claude";
   if(document.activeElement?.id!=="gkey") $("#gkey").value = state.gkey||"";
   $("#gmodel-note").textContent = state.gmodel ? `使用中のモデル:${state.gmodel.replace("models/","")}` : "";
@@ -609,6 +617,19 @@ async function readFiles(files){
   }
 }
 async function blobToBase64(b){ return await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result).split(",")[1]); fr.onerror=rej; fr.readAsDataURL(b); }); }
+function keepMonths(){ const v = state.settings.keepMonths; return v==null ? 3 : +v; }
+function autoDelete(){
+  const n = keepMonths(); if(!n) return;
+  const d = new Date(); d.setMonth(d.getMonth()-n);
+  const cutoff = d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  const old = r => r.settledAt && (r.date || new Date(r.createdAt||Date.now()).toISOString().slice(0,10)) < cutoff;
+  const gone = state.receipts.filter(old).length;
+  if(!gone) return;
+  state.receipts = state.receipts.filter(r=>!old(r));
+  state.settlements = state.settlements.filter(x => (x.createdAt||0) >= d.getTime());
+  lsSave();
+  setTimeout(()=>toast(`${n}か月より前の精算済みレシートを${gone}枚消しました`), 300);
+}
 function updateCanImages(){ state.canImages = state.provider==="gemini" ? !!state.gkey : !!state.apiKey; }
 const GEM = "https://generativelanguage.googleapis.com/v1beta/";
 async function pickGeminiModel(){
@@ -705,6 +726,7 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("change", e => {
   const t = e.target;
+  if(t.id==="keep"){ state.settings.keepMonths = +t.value; saveSettings().catch(()=>{}); autoDelete(); render(); }
   if(t.dataset.label){ const v = t.value.trim().slice(0,10); state.settings.labels = {...(state.settings.labels||{}), [t.dataset.label]: v || CATS[t.dataset.label].label}; saveSettings().catch(()=>toast("保存できませんでした")); render(); }
   if(t.dataset.share){ state.settings.shares[t.dataset.share] = +t.value; saveSettings().catch(()=>toast("保存できませんでした")); render(); }
   if(t.dataset.memset!=null){ state.memory[t.dataset.memset] = t.value; saveMemory().catch(()=>{}); renderSettings(); return; }
