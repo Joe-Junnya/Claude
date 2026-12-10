@@ -268,7 +268,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
     </div>
     <div class="card">
       <h2 style="font-size:16px;margin-bottom:6px" id="share-title">負担の割合</h2>
-      <p class="small muted" style="margin:0 0 6px">相手が持つ割合です。残りがわたしの分になります。</p>
+      <p class="small muted" style="margin:0 0 6px">左の名前はLINEの文面にも使われます(タップで変えられます)。右は相手が持つ割合で、残りがわたしの分です。</p>
       <div id="shares"></div>
     </div>
     <div class="card" style="display:flex;flex-direction:column;gap:8px">
@@ -321,7 +321,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
 const CATS = {
   food:  {label:"食費",          short:"食費",   cc:"--c-food"},
   daily: {label:"日用品",        short:"日用品", cc:"--c-daily"},
-  fun:   {label:"娯楽費",        short:"娯楽",   cc:"--c-fun"},
+  fun:   {label:"菓子",          short:"菓子",   cc:"--c-fun"},
   me:    {label:"わたし個人",     short:"私用",   cc:"--c-me"},
   him:   {label:"相手個人",       short:"相手用", cc:"--c-him"},
   skip:  {label:"対象外",         short:"対象外", cc:"--c-skip"},
@@ -345,7 +345,7 @@ const ymOf = d => (d||"").slice(0,7);
 const md = d => { if(!d) return ""; const [,m,dd] = d.split("-"); return (+m)+"/"+(+dd); };
 const nm = k => state.settings.names[k] || (k==="me"?"わたし":"彼");
 const normName = s => String(s||"").replace(/\s+/g,"").replace(/[0-9０-９]+(g|ｇ|ml|ML|個|本|枚|P|p|入)?$/,"").slice(0,24);
-function catLabel(c){ if(c==="me") return nm("me")+"個人"; if(c==="him") return nm("him")+"個人"; return CATS[c].label; }
+function catLabel(c){ if(c==="me") return nm("me")+"個人"; if(c==="him") return nm("him")+"個人"; return (state.settings.labels||{})[c] || CATS[c].label; }
 function fracLabel(v){ const f = SHARE_CHOICES.find(([x]) => Math.abs(x-v) < 1e-6); return f ? f[1].replace(" (1/2)","") : Math.round(v*100)+"%"; }
 function hisShare(c){ const s = state.settings.shares; if(c==="food"||c==="daily"||c==="fun") return s[c] ?? 0.5; if(c==="him") return 1; if(c==="me") return 0; return null; }
 
@@ -382,19 +382,34 @@ function fallbackLocal(){ if(state.mode==="db") return; state.mode="local"; lsLo
 /* ---------- money ---------- */
 function rTotal(r){ return (r.items||[]).reduce((a,it)=>a+(+it.price||0),0); }
 function rCats(r){ const o={}; for(const it of r.items||[]){ o[it.cat]=(o[it.cat]||0)+(+it.price||0); } return o; }
+// 0.5 ちょうどは切り捨て、それより大きければ切り上げ(例:206.5→206、1054.67→1055)
+const rd = x => Math.ceil(x - 0.5 - 1e-9);
+const MSG_ORDER = ["daily","fun","food","him","me"];
+// one receipt -> the lines of the message: per category, the other person's part, rounded per line
+function receiptLines(r){
+  const sums = {};
+  for(const it of r.items||[]){ const s = hisShare(it.cat); if(s===null) continue; sums[it.cat] = (sums[it.cat]||0) + (+it.price||0); }
+  const lines = [];
+  for(const k of MSG_ORDER){
+    const sum = sums[k]; if(!sum) continue;
+    const s = hisShare(k);
+    const part = r.payer==="him" ? rd(sum*(1-s)) : rd(sum*s);
+    if(part===0 && (k==="me"||k==="him")) continue;
+    lines.push({cat:k, total:sum, part});
+  }
+  return lines;
+}
 function compute(receipts){
   const byCat = {}; let paidMe=0, paidHim=0, net=0;
   for(const r of receipts){
-    for(const it of r.items||[]){
-      const p = +it.price||0; const s = hisShare(it.cat); if(s===null) continue;
-      const k = it.cat; byCat[k] = byCat[k] || {total:0, him:0, himOnMe:0, meOnHim:0};
-      byCat[k].total += p;
-      if(r.payer==="him"){ paidHim += p; byCat[k].meOnHim += p*(1-s); byCat[k].himOnHim = (byCat[k].himOnHim||0) + p*s; }
-      else { paidMe += p; byCat[k].himOnMe += p*s; }
+    const t = rTotal(r); if(r.payer==="him") paidHim += t; else paidMe += t;
+    for(const ln of receiptLines(r)){
+      const b = byCat[ln.cat] = byCat[ln.cat] || {total:0, him:0};
+      b.total += ln.total;
+      if(r.payer==="him"){ b.him += ln.total - ln.part; net -= ln.part; }
+      else { b.him += ln.part; net += ln.part; }
     }
   }
-  // round down per category so the lines in the message add up to the total
-  for(const k in byCat){ const b = byCat[k]; b.him = Math.floor(b.himOnMe) + Math.round(b.himOnHim||0); net += Math.floor(b.himOnMe) - Math.floor(b.meOnHim); }
   return {byCat, paidMe, paidHim, net};
 }
 
@@ -452,7 +467,7 @@ function renderSettle(list){
   }).join("");
   $("#st-table").innerHTML = list.length ? `<tr><td class="small muted">分類</td><td class="r small muted">合計</td><td class="r small muted">${esc(nm("him"))}の分</td></tr>${rows}
     <tr><td>立て替え</td><td class="r" colspan="2"><span style="color:var(--me)">${esc(nm("me"))} ${yen(c.paidMe)}</span> / <span style="color:var(--him)">${esc(nm("him"))} ${yen(c.paidHim)}</span></td></tr>` : "";
-  const msg = list.length ? buildMessage(list, c, dates) : "";
+  const msg = list.length ? buildMessage(list, c) : "";
   const ta = $("#msg");
   if(ta.dataset.auto !== msg){ ta.value = msg; ta.dataset.auto = msg; }
   $("#btn-line").href = "https://line.me/R/share?text=" + encodeURIComponent(ta.value);
@@ -461,24 +476,26 @@ function renderSettle(list){
   const hist = [...state.settlements].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
   $("#hist").innerHTML = hist.length ? `<table class="brk">${hist.map(h=>`<tr><td>${esc(new Date(h.createdAt).toLocaleDateString("ja-JP"))} <span class="small muted">${h.count}枚</span></td><td class="r">${esc(h.dirLabel||"")} ${yen(Math.abs(h.amount||0))}</td></tr>`).join("")}</table>` : `<p class="small muted" style="margin:0">まだありません</p>`;
 }
-function buildMessage(list, c, dates){
-  const L = [];
-  const m = dates.length ? (+dates[0].slice(5,7)) : (new Date().getMonth()+1);
-  L.push(`【生活費の精算】`);
-  L.push(`レシート${list.length}枚` + (dates.length ? `(${md(dates[0])}〜${md(dates[dates.length-1])})` : ""));
-  L.push("");
-  for(const k of CAT_ORDER){
-    const b = c.byCat[k]; if(!b) continue;
-    if(k==="me"||k==="him") L.push(`${catLabel(k)} ${yen(b.total)}`);
-    else { const s=hisShare(k); L.push(`${catLabel(k)} ${yen(b.total)}(${nm("him")}${fracLabel(s)} → ${yen(b.him)})`); }
+function buildMessage(list, c){
+  const rs = [...list].sort((a,b)=>(a.date||"").localeCompare(b.date||"") || (a.createdAt||0)-(b.createdAt||0));
+  const blocks = [], terms = [];
+  for(const r of rs){
+    const lines = receiptLines(r); if(!lines.length) continue;
+    const who = r.payer==="him" ? nm("me") : nm("him");
+    const head = `${md(r.date)} ${r.store||""}`;
+    const total = rTotal(r);
+    if(lines.length===1 && lines[0].total===total){
+      blocks.push(`${head}${catLabel(lines[0].cat)}総額${yen(total)} ${who}計上分${yen(lines[0].part)}`);
+    } else {
+      blocks.push([`${head}総額${yen(total)}`, ...lines.map(l=>`○内${catLabel(l.cat)}${yen(l.total)} ${who}計上分${yen(l.part)}`)].join("\n"));
+    }
+    for(const l of lines) terms.push((r.payer==="him" ? "-" : "+") + yen(l.part));
   }
-  L.push("");
-  L.push(`立て替え:${nm("me")} ${yen(c.paidMe)} / ${nm("him")} ${yen(c.paidHim)}`);
-  L.push("");
-  if(c.net>0) L.push(`▶ ${nm("him")}から${nm("me")}へ ${yen(c.net)} お願いします🙏`);
-  else if(c.net<0) L.push(`▶ ${nm("me")}から${nm("him")}へ ${yen(-c.net)} 払うね`);
-  else L.push(`▶ 今回はプラマイゼロ!`);
-  return L.join("\n");
+  if(!blocks.length) return "";
+  const expr = terms.join("").replace(/^\+/,"");
+  const sum = terms.length>1 ? `${expr}=${c.net<0?"-":""}${yen(Math.abs(c.net))}` : expr;
+  const tail = c.net>0 ? "上記金額送金お願いします。" : c.net<0 ? `上記金額を${nm("him")}に送金します。` : "今回は精算なしです。";
+  return blocks.join("\n\n") + "\n\n" + sum + "\n\n" + tail;
 }
 function monthList(){ return state.receipts.filter(r=>ymOf(r.date)===state.month).sort((a,b)=>(b.date||"").localeCompare(a.date||"")); }
 function renderBook(){
@@ -505,7 +522,8 @@ function renderSettings(){
   $("#shares").innerHTML = ["food","daily","fun"].map(k => {
     const v = state.settings.shares[k];
     const opts = SHARE_CHOICES.map(([x,l]) => `<option value="${x}" ${Math.abs(x-v)<1e-6?"selected":""}>${esc(l)}</option>`).join("");
-    return `<div class="share-row"><span class="cat" style="--cc:var(${CATS[k].cc});font-size:15px">${esc(CATS[k].label)}</span><select class="inp" data-share="${k}" aria-label="${esc(CATS[k].label)}の割合">${opts}</select></div>`;
+    const lab = catLabel(k);
+    return `<div class="share-row"><span class="cat" style="--cc:var(${CATS[k].cc})"><input class="inp" data-label="${k}" value="${esc(lab)}" aria-label="分類の名前" style="padding:6px 8px;width:9em"></span><select class="inp" data-share="${k}" aria-label="${esc(lab)}の割合">${opts}</select></div>`;
   }).join("");
   const catOpts = cur => CAT_ORDER.map(c=>`<option value="${c}" ${c===cur?"selected":""}>${esc(catLabel(c))}</option>`).join("");
   if(document.activeElement?.id!=="mem-cat") $("#mem-cat").innerHTML = catOpts($("#mem-cat").value||"fun");
@@ -653,7 +671,7 @@ function drawEditor(){
   const diff = ed.total ? ed.total - sum : 0;
   const SRC = {list:"リスト", tax8:"軽減8%→食費", tax10:"10%→日用品", unknown:"税率不明", manual:"変更"};
   const unreg = ed.items.filter(it=>it.src && it.src!=="list" && it.src!=="manual").length;
-  const pills = (i, cur) => CAT_ORDER.map(c => `<button class="cpill" style="--cc:var(${CATS[c].cc})" aria-pressed="${cur===c}" data-ic="${i}" data-c="${c}">${esc(c==="me"?nm("me")+"用":c==="him"?nm("him")+"用":CATS[c].short)}</button>`).join("") + `<button class="cpill x" data-del="${i}" aria-label="この品目を削除">削除</button>`;
+  const pills = (i, cur) => CAT_ORDER.map(c => `<button class="cpill" style="--cc:var(${CATS[c].cc})" aria-pressed="${cur===c}" data-ic="${i}" data-c="${c}">${esc(c==="me"?nm("me")+"用":c==="him"?nm("him")+"用":c==="skip"?CATS[c].short:catLabel(c))}</button>`).join("") + `<button class="cpill x" data-del="${i}" aria-label="この品目を削除">削除</button>`;
   $("#sheet-root").innerHTML = `<div class="sheet-bg" id="sheet-bg"><div class="sheet" role="dialog" aria-label="レシートの編集">
     <div class="row between"><h2 style="font-size:18px">${ed.isNew?"読み取り結果を確認":"レシートを編集"}</h2><button class="btn ghost" id="ed-close">閉じる</button></div>
     <div class="grid2">
@@ -687,6 +705,7 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("change", e => {
   const t = e.target;
+  if(t.dataset.label){ const v = t.value.trim().slice(0,10); state.settings.labels = {...(state.settings.labels||{}), [t.dataset.label]: v || CATS[t.dataset.label].label}; saveSettings().catch(()=>toast("保存できませんでした")); render(); }
   if(t.dataset.share){ state.settings.shares[t.dataset.share] = +t.value; saveSettings().catch(()=>toast("保存できませんでした")); render(); }
   if(t.dataset.memset!=null){ state.memory[t.dataset.memset] = t.value; saveMemory().catch(()=>{}); renderSettings(); return; }
   if(t.id==="provider"){ state.provider = t.value; try{ localStorage.setItem(LS+"-provider", state.provider); }catch{} updateCanImages(); render(); }
