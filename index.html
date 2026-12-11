@@ -179,6 +179,8 @@ table.brk tr:last-child td{border-bottom:0}
 .entry:last-child{border-bottom:0}
 .entry .st{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .entry .am{font-family:var(--f-num);font-weight:600;font-variant-numeric:tabular-nums}
+.entry.pend{background:var(--warn-soft)}
+.entry .tg{font-size:11px;color:var(--warn);border:1px solid currentColor;border-radius:6px;padding:0 6px;margin-left:6px;vertical-align:1px}
 .entry .bd{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}
 #parts-thumbs img{height:64px;width:auto;border-radius:6px;border:1px solid var(--line);object-fit:cover}
 .sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
@@ -262,6 +264,10 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
         <div class="bigline"><span class="lab" id="bp-lab"></span><span class="val" id="bp-total">¥0</span></div>
         <div class="bars" id="bp-bars"></div>
       </div>
+      <div class="card" id="bp-pending" style="display:flex;flex-direction:column;gap:10px;border-color:var(--warn)">
+        <p style="margin:0" id="bp-pending-t"></p>
+        <button class="btn primary big" id="bp-register">家計簿に登録</button>
+      </div>
       <div class="card" style="display:flex;flex-direction:column;gap:10px">
         <div class="sec-h"><h2 id="bp-copy-h">家計簿に写す</h2></div>
         <p class="small muted" style="margin:0">日付・金額・摘要(お店)の一覧です。ほかの家計簿に貼るときに使えます。</p>
@@ -307,7 +313,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
       <h2 style="font-size:16px">古いレシートの自動削除</h2>
       <div class="share-row" style="border:0"><span class="small muted">精算済みのレシートを、日付から</span>
         <select class="inp" id="keep" aria-label="残す期間"><option value="1">1か月後に消す</option><option value="2">2か月後に消す</option><option value="3">3か月後に消す</option><option value="6">6か月後に消す</option><option value="12">1年後に消す</option><option value="0">消さない</option></select></div>
-      <p class="small muted" style="margin:0">アプリを開いたときに自動で消えます。未精算のレシートと品名リストは消えません。消えた月は家計簿にも出なくなるので、残したい月は先に「CSVで保存」してください。</p>
+      <p class="small muted" style="margin:0">アプリを開いたときに自動で消えます。消えるのはレシートの中身(品目)だけで、家計簿に登録した記録(日付・金額・摘要)は残ります。まだ登録していない分は、消す前に自動で登録します。未精算のレシートと品名リストは消えません。</p>
     </div>
     <div class="card" style="display:flex;flex-direction:column;gap:8px">
       <h2 style="font-size:16px">品名リスト</h2>
@@ -391,8 +397,8 @@ function toast(t){ const el=$("#toast"); el.textContent=t; el.hidden=false; clea
 
 /* ---------- storage ---------- */
 const LS = "futari-receipt-local";
-function lsLoad(){ try{ const j = JSON.parse(localStorage.getItem(LS)||"null"); if(j){ state.receipts=j.receipts||[]; state.settlements=j.settlements||[]; if(j.settings) state.settings=j.settings; state.memory=j.memory||{}; } }catch{} }
-function lsSave(){ try{ localStorage.setItem(LS, JSON.stringify({receipts:state.receipts,settlements:state.settlements,settings:state.settings,memory:state.memory})); }catch{} }
+function lsLoad(){ try{ const j = JSON.parse(localStorage.getItem(LS)||"null"); if(j){ state.receipts=j.receipts||[]; state.settlements=j.settlements||[]; if(j.settings) state.settings=j.settings; state.memory=j.memory||{}; state.ledger=j.ledger||[]; } }catch{} if(!state.ledger) state.ledger=[]; }
+function lsSave(){ try{ localStorage.setItem(LS, JSON.stringify({receipts:state.receipts,settlements:state.settlements,settings:state.settings,memory:state.memory,ledger:state.ledger||[]})); }catch{} }
 
 async function saveReceipt(r){
   if(state.db){ await state.db.doc("receipts/"+r.id).set(r); }
@@ -553,47 +559,82 @@ function personSplit(r){
 }
 const WD = "日月火水木金土";
 function dayLabel(d){ const [y,m,dd] = d.split("-").map(Number); return `${m}/${dd}(${WD[new Date(y,m-1,dd).getDay()]})`; }
+// 家計簿(登録済みの記録)。レシートが自動削除されても残る
+const lid = (r,who) => r.id+"-"+who;
+function sameEntry(e, r, sp){ return e && e.total===sp.total && e.date===(r.date||"") && e.store===(r.store||"") && JSON.stringify(e.cats)===JSON.stringify(sp.cats); }
+// receipts whose numbers are not in the book yet (new, or changed after registering)
+function pendingList(receipts){
+  const byId = new Map((state.ledger||[]).map(e=>[e.id,e]));
+  const out = [];
+  for(const r of receipts||state.receipts) for(const who of ["me","him"]){
+    const sp = personSplit(r)[who]; const e = byId.get(lid(r,who));
+    if(sp.total){ if(!sameEntry(e, r, sp)) out.push({id:lid(r,who), rid:r.id, who, date:r.date||"", store:r.store||"", total:sp.total, cats:sp.cats, status: e?"changed":"new"}); }
+    else if(e) out.push({id:e.id, rid:r.id, who, remove:true});
+  }
+  return out;
+}
+function registerLedger(receipts){
+  const pend = pendingList(receipts);
+  if(!pend.length) return 0;
+  const map = new Map((state.ledger||[]).map(e=>[e.id,e]));
+  for(const p of pend){
+    if(p.remove){ map.delete(p.id); continue; }
+    const {status, ...e} = p; map.set(p.id, {...e, at:Date.now()});
+  }
+  state.ledger = [...map.values()];
+  lsSave();
+  return pend.filter(p=>!p.remove).length;
+}
 function personBook(who){
-  const list = monthList();
-  const entries = [];
-  for(const r of list){ const ps = personSplit(r)[who]; if(ps.total) entries.push({r, total:ps.total, cats:ps.cats}); }
-  entries.sort((a,b)=>(a.r.date||"").localeCompare(b.r.date||"") || (a.r.createdAt||0)-(b.r.createdAt||0));
+  const pend = pendingList().filter(p=>p.who===who && !p.remove);
+  const changed = new Set(pend.map(p=>p.id));
+  const entries = [
+    ...(state.ledger||[]).filter(e=>e.who===who && ymOf(e.date)===state.month && !changed.has(e.id)).map(e=>({...e, status:"ok"})),
+    ...pend.filter(p=>ymOf(p.date)===state.month),
+  ];
+  entries.sort((a,b)=>(a.date||"").localeCompare(b.date||"") || (a.at||0)-(b.at||0));
   return entries;
 }
 function renderPerson(who){
-  const entries = personBook(who);
+  const all = personBook(who);
+  const ok = all.filter(e=>e.status==="ok"), pend = all.filter(e=>e.status!=="ok");
   const [y,m] = state.month.split("-");
-  $("#bp-lab").textContent = `${nm(who)}の家計簿(${+m}月)`;
-  const total = entries.reduce((a,e)=>a+e.total,0);
-  $("#bp-total").textContent = yen(total);
-  const cats = {}; for(const e of entries) for(const k in e.cats) cats[k] = (cats[k]||0) + e.cats[k];
+  $("#bp-lab").textContent = `${nm(who)}の家計簿(${+m}月・登録済み)`;
+  $("#bp-total").textContent = yen(ok.reduce((a,e)=>a+e.total,0));
+  const cats = {}; for(const e of ok) for(const k in e.cats) cats[k] = (cats[k]||0) + e.cats[k];
   const keys = MSG_ORDER.filter(k=>cats[k]);
   const max = Math.max(1, ...keys.map(k=>cats[k]));
-  $("#bp-bars").innerHTML = keys.length ? keys.map(k=>`<div class="bar-row" style="--cc:var(${CATS[k].cc})"><span>${esc(catLabel(k))}</span><span class="track"><span class="fill" style="display:block;width:${(cats[k]/max*100).toFixed(1)}%"></span></span><span class="v">${yen(cats[k])}</span></div>`).join("") : `<p class="small muted" style="margin:0">この月の記録はまだありません</p>`;
-  $("#bp-n").textContent = entries.length ? `${entries.length}件` : "";
+  $("#bp-bars").innerHTML = keys.length ? keys.map(k=>`<div class="bar-row" style="--cc:var(${CATS[k].cc})"><span>${esc(catLabel(k))}</span><span class="track"><span class="fill" style="display:block;width:${(cats[k]/max*100).toFixed(1)}%"></span></span><span class="v">${yen(cats[k])}</span></div>`).join("") : `<p class="small muted" style="margin:0">この月の登録済みの記録はまだありません</p>`;
+  const allPend = pendingList().filter(p=>!p.remove);
+  $("#bp-pending").hidden = !allPend.length;
+  const pm = allPend.filter(p=>p.who===who && ymOf(p.date)===state.month);
+  $("#bp-pending-t").textContent = `まだ家計簿に登録していない記録が ${allPend.length} 件あります` + (pm.length ? `(${nm(who)}のこの月の分:${pm.length}件 ${yen(pm.reduce((a,e)=>a+e.total,0))})。` : "。") + "登録すると、レシートが自動で消えたあとも家計簿に残ります。";
+  $("#bp-register").textContent = `家計簿に登録(${allPend.length}件)`;
+  $("#bp-n").textContent = all.length ? `${ok.length}件登録済み` + (pend.length?`・未登録${pend.length}件`:"") : "";
   const days = {};
-  for(const e of entries){ const d = e.r.date||today(); (days[d] = days[d]||[]).push(e); }
+  for(const e of all){ const d = e.date||today(); (days[d] = days[d]||[]).push(e); }
+  const has = new Set(state.receipts.map(r=>r.id));
   $("#bp-days").innerHTML = Object.keys(days).sort().reverse().map(d => {
-    const es = days[d]; const sub = es.reduce((a,e)=>a+e.total,0);
+    const es = days[d]; const sub = es.filter(e=>e.status==="ok").reduce((a,e)=>a+e.total,0);
     return `<div class="day"><div class="day-h"><span>${esc(dayLabel(d))}</span><span class="num">${yen(sub)}</span></div>${es.map(e=>`
-      <button class="entry" data-edit="${esc(e.r.id)}"><span class="st">${esc(e.r.store||"(店名なし)")}</span><span class="am">${yen(e.total)}</span>
-      <span class="bd">${MSG_ORDER.filter(k=>e.cats[k]).map(k=>`<span class="cat" style="--cc:var(${CATS[k].cc})">${esc(catLabel(k))} ${yen(e.cats[k])}</span>`).join("")}</span></button>`).join("")}</div>`;
+      <button class="entry${e.status!=="ok"?" pend":""}" ${has.has(e.rid)?`data-edit="${esc(e.rid)}"`:`data-lent="${esc(e.id)}"`}><span class="st">${esc(e.store||"(店名なし)")}${e.status==="new"?'<span class="tg">未登録</span>':e.status==="changed"?'<span class="tg">変更あり</span>':""}</span><span class="am">${yen(e.total)}</span>
+      <span class="bd">${MSG_ORDER.filter(k=>e.cats[k]).map(k=>`<span class="cat" style="--cc:var(${CATS[k].cc})">${esc(catLabel(k))} ${yen(e.cats[k])}</span>`).join("")}${has.has(e.rid)?"":'<span>・レシートは削除済み(押すと消せます)</span>'}</span></button>`).join("")}</div>`;
   }).join("");
 }
 function personText(who){
-  const entries = personBook(who); const [y,m] = state.month.split("-");
+  const entries = personBook(who).filter(e=>e.status==="ok"); const [y,m] = state.month.split("-");
   const L = [`${y}年${+m}月 ${nm(who)}の家計簿`];
-  for(const e of entries) L.push(`${md(e.r.date)} ${yen(e.total)} ${e.r.store||"(店名なし)"}`);
+  for(const e of entries) L.push(`${md(e.date)} ${yen(e.total)} ${e.store||"(店名なし)"}`);
   L.push(`合計 ${yen(entries.reduce((a,e)=>a+e.total,0))}`);
   return L.join("\n");
 }
 function personCSV(who){
-  const entries = personBook(who);
-  if(!entries.length){ toast("この月の記録がありません"); return; }
+  const entries = personBook(who).filter(e=>e.status==="ok");
+  if(!entries.length){ toast("この月の登録済みの記録がありません"); return; }
   const q = v => `"${String(v??"").replace(/"/g,'""')}"`;
   const keys = ["food","daily","fun", who];
   const rows = [["日付","金額","摘要",...keys.map(k=>k===who?"個人":catLabel(k))].map(q).join(",")];
-  for(const e of entries) rows.push([e.r.date, e.total, e.r.store||"", ...keys.map(k=>e.cats[k]||0)].map(q).join(","));
+  for(const e of entries) rows.push([e.date, e.total, e.store||"", ...keys.map(k=>e.cats[k]||0)].map(q).join(","));
   downloadFile(`家計簿_${nm(who)}_${state.month}.csv`, new Blob(["\ufeff"+rows.join("\r\n")],{type:"text/csv"}));
 }
 function monthList(){ return state.receipts.filter(r=>ymOf(r.date)===state.month).sort((a,b)=>(b.date||"").localeCompare(a.date||"")); }
@@ -726,6 +767,7 @@ function autoDelete(){
   const old = r => r.settledAt && (r.date || new Date(r.createdAt||Date.now()).toISOString().slice(0,10)) < cutoff;
   const gone = state.receipts.filter(old).length;
   if(!gone) return;
+  registerLedger(state.receipts.filter(old));   // 消す前に家計簿へ登録しておく
   state.receipts = state.receipts.filter(r=>!old(r));
   state.settlements = state.settlements.filter(x => (x.createdAt||0) >= d.getTime());
   lsSave();
@@ -874,6 +916,8 @@ document.addEventListener("click", async e => {
   if(t.id==="sc-no"){ $("#settle-confirm").hidden=true; return; }
   if(t.id==="sc-yes"){ await doSettle(); return; }
   if(t.dataset.bw){ state.bookWho = t.dataset.bw; try{ localStorage.setItem(LS+"-bookwho", state.bookWho); }catch{} renderBook(); return; }
+  if(t.id==="bp-register"){ const n = registerLedger(); renderBook(); toast(`${n}件を家計簿に登録しました`); return; }
+  if(t.dataset.lent){ if(t.dataset.sure){ state.ledger = (state.ledger||[]).filter(e=>e.id!==t.dataset.lent); lsSave(); renderBook(); toast("家計簿から消しました"); } else { t.dataset.sure="1"; t.querySelector(".st").textContent = "もう一度押すと家計簿から消します"; } return; }
   if(t.id==="bp-copy"){ copy(personText(state.bookWho||"me"), "一覧をコピーしました"); return; }
   if(t.id==="bp-csv"){ personCSV(state.bookWho||"me"); return; }
   if(t.id==="bk-copy"){ copy(monthSummary(), "月のまとめをコピーしました"); return; }
@@ -883,7 +927,7 @@ document.addEventListener("click", async e => {
   if(t.id==="parts-cancel"){ state.parts=[]; renderParts(); return; }
   if(t.id==="parts-go"){ const g=[...state.parts]; state.parts=[]; state.longMode=false; renderParts(); readOne(g); return; }
   if(t.dataset.np){ state.nextPayer = t.dataset.np; renderReceipts(curUnsettled()); return; }
-  if(t.id==="bk-export"){ downloadFile(`レシート帳バックアップ_${today()}.json`, new Blob([JSON.stringify({receipts:state.receipts,settlements:state.settlements,settings:state.settings,memory:state.memory},null,1)],{type:"application/json"})); return; }
+  if(t.id==="bk-export"){ downloadFile(`レシート帳バックアップ_${today()}.json`, new Blob([JSON.stringify({receipts:state.receipts,settlements:state.settlements,settings:state.settings,memory:state.memory,ledger:state.ledger||[]},null,1)],{type:"application/json"})); return; }
   if(t.id==="bk-import"){ $("#import-file").click(); return; }
   if(t.id==="mem-clear"){ if(t.dataset.sure){ state.memory = {}; await saveMemory().catch(()=>{}); render(); toast("リストを消しました"); } else { t.dataset.sure="1"; t.textContent="もう一度押すと全部消します"; } return; }
   if(t.id==="mem-add"){ const w=$("#mem-word").value.trim(); if(!w){ $("#mem-word").focus(); return; } state.memory[w.slice(0,30)] = $("#mem-cat").value; $("#mem-word").value=""; await saveMemory().catch(()=>{}); renderSettings(); toast(`「${w}」を追加しました`); return; }
@@ -897,7 +941,7 @@ document.addEventListener("click", async e => {
   if(t.id==="ed-add"){ ed.items.push({name:"",price:0,cat:"food"}); drawEditor(); document.querySelectorAll('[data-f="name"]').forEach((el,i,a)=>{ if(i===a.length-1) el.focus(); }); return; }
   if(t.id==="ed-fix"){ const sum = ed.items.reduce((a,it)=>a+(+it.price||0),0); const diff = ed.total-sum; if(ed.items.length){ const big = ed.items.reduce((a,it)=>(+it.price>+a.price?it:a)); big.price += diff; } drawEditor(); return; }
   if(t.id==="ed-save"){ await commitEditor(); return; }
-  if(t.id==="ed-del"){ if(t.dataset.sure){ await deleteReceipt(ed.id).catch(()=>toast("削除できませんでした")); closeEditor(); toast("削除しました"); } else { t.dataset.sure="1"; t.textContent="もう一度押すと削除します"; } return; }
+  if(t.id==="ed-del"){ if(t.dataset.sure){ const rid = ed.id; await deleteReceipt(rid).catch(()=>toast("削除できませんでした")); state.ledger = (state.ledger||[]).filter(e=>e.rid!==rid); lsSave(); closeEditor(); toast("削除しました"); } else { t.dataset.sure="1"; t.textContent="もう一度押すと削除します"; } return; }
   if(t.id==="ed-unsettle"){ ed.settledAt = null; ed.settlementId = null; await commitEditor(); return; }
 });
 document.addEventListener("click", e => { if(e.target.id==="sheet-bg") closeEditor(); });
@@ -982,6 +1026,7 @@ async function importBackup(f){
     state.receipts.push(...add);
     const hs = new Set(state.settlements.map(x=>x.id)); state.settlements.push(...(j.settlements||[]).filter(x=>x && x.id && !hs.has(x.id)));
     if(j.settings) state.settings = j.settings; if(j.memory) state.memory = {...j.memory, ...state.memory};
+    const hl = new Set((state.ledger||[]).map(x=>x.id)); state.ledger = [...(state.ledger||[]), ...(j.ledger||[]).filter(x=>x && x.id && !hl.has(x.id))];
     lsSave(); render(); toast(`${add.length}枚のレシートを戻しました`);
   }catch{ toast("このファイルは読み込めませんでした"); }
 }
