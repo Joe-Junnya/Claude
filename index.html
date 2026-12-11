@@ -452,7 +452,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
 /* カードの中をインコ・オウムが飛んで横切る */
 :root[data-look="sea"] .card,:root[data-look="sea"] .sheet{
   background-image:url("art/fly-budgie.svg"),url("art/fly-macaw-r.svg"),url("art/parrot-tile.svg");
-  background-size:72px auto,96px auto,300px auto;background-repeat:no-repeat,no-repeat,repeat;
+  background-size:58px auto,64px auto,300px auto;background-repeat:no-repeat,no-repeat,repeat;
   background-position:130% 12%,-30% 78%,0 0;animation:flyby 26s linear infinite}
 :root[data-look="sea"] .card:nth-of-type(2n){background-image:url("art/fly-cockatiel.svg"),url("art/fly-lovebird-r.svg"),url("art/parrot-tile.svg");animation-duration:31s;animation-delay:-11s}
 :root[data-look="sea"] .card:nth-of-type(3n){background-image:url("art/fly-galah.svg"),url("art/fly-grey-r.svg"),url("art/parrot-tile.svg");animation-duration:35s;animation-delay:-19s}
@@ -466,10 +466,14 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
 :root[data-look="sea"] .batch{background-image:url("art/parrot-tile.svg"),linear-gradient(180deg,#FFF1A8,var(--surface) 96px);background-size:300px auto,100% 100%}
 :root[data-look="sea"] .cal{background-color:var(--surface)}
 :root[data-look="sea"] nav.tabs{z-index:20}
+
+/* 純哉に請求するときのLINE文面:ボストンテリア柄 */
+.msg.dog,textarea.dog{background-image:url("art/boston-tile.svg")!important;background-size:220px auto!important;background-repeat:repeat!important}
+.msg.dog{background-color:#FFFDF6}
 </style>
 </head>
 <body>
-<div id="sea-life" aria-hidden="true"><img src="art/fish-a.svg" alt="" class="fish r" style="top:12vh;--dur:22s;--delay:0s;--sz:38px"><img src="art/fish-b.svg" alt="" class="fish l" style="top:30vh;--dur:30s;--delay:-9s;--sz:48px"><img src="art/fish-c.svg" alt="" class="fish r" style="top:48vh;--dur:26s;--delay:-4s;--sz:58px"><img src="art/fish-d.svg" alt="" class="fish l" style="top:64vh;--dur:36s;--delay:-20s;--sz:38px"><img src="art/fish-a.svg" alt="" class="fish l" style="top:80vh;--dur:19s;--delay:-12s;--sz:48px"><img src="art/fish-c.svg" alt="" class="fish r" style="top:6vh;--dur:44s;--delay:-30s;--sz:58px"></div>
+<div id="sea-life" aria-hidden="true"><img src="art/fish-a.svg" alt="" class="fish r" style="top:12vh;--dur:22s;--delay:0s;--sz:20px"><img src="art/fish-b.svg" alt="" class="fish l" style="top:30vh;--dur:30s;--delay:-9s;--sz:26px"><img src="art/fish-c.svg" alt="" class="fish r" style="top:48vh;--dur:26s;--delay:-4s;--sz:32px"><img src="art/fish-d.svg" alt="" class="fish l" style="top:64vh;--dur:36s;--delay:-20s;--sz:20px"><img src="art/fish-a.svg" alt="" class="fish l" style="top:80vh;--dur:19s;--delay:-12s;--sz:26px"><img src="art/fish-c.svg" alt="" class="fish r" style="top:6vh;--dur:44s;--delay:-30s;--sz:32px"></div>
 <div class="wrap">
   <header class="top">
     <h1 class="logo" aria-label="ふたりのレシート帳"><span aria-hidden="true">ふ</span><span aria-hidden="true">た</span><span aria-hidden="true">り</span><span aria-hidden="true">の</span><span aria-hidden="true">レ</span><span aria-hidden="true">シ</span><span aria-hidden="true">ー</span><span aria-hidden="true">ト</span><span aria-hidden="true">帳</span></h1>
@@ -518,7 +522,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
     </div>
     <div class="card picks" id="picks"></div>
     <div class="sec-h"><h2>LINEに送る文面</h2><span class="small muted">そのまま直せます</span></div>
-    <div class="msg">
+    <div class="msg" id="msg-box">
       <textarea id="msg" aria-label="LINEに送る文面"></textarea>
       <div class="bar">
         <button class="btn" id="btn-copy">
@@ -1182,6 +1186,7 @@ function renderSettle(all){
   $("#st-table").innerHTML = list.length ? `<tr><td class="small muted">分類</td><td class="r small muted">合計</td><td class="r small muted">${esc(nm("him"))}の分</td></tr>${rows}
     <tr><td>立て替え</td><td class="r" colspan="2"><span style="color:var(--me)">${esc(nm("me"))} ${yen(c.paidMe)}</span> / <span style="color:var(--him)">${esc(nm("him"))} ${yen(c.paidHim)}</span></td></tr>` : "";
   const msg = list.length ? buildMessage(list, c) : "";
+  $("#msg-box").classList.toggle("dog", list.length>0 && c.net>0);   // 純哉に請求するときはボストンテリア柄
   const ta = $("#msg");
   if(ta.dataset.auto !== msg){ ta.value = msg; ta.dataset.auto = msg; }
   $("#btn-line").href = "https://line.me/R/share?text=" + encodeURIComponent(ta.value);
@@ -1823,7 +1828,7 @@ function openBatchSheet(id){   // まとめをタップ → そのまとめだ�
   $("#sheet-root").innerHTML = `<div class="sheet-bg" id="sheet-bg"><div class="sheet" role="dialog" aria-label="${esc(batchLabel(g))}のLINE文面">
     <div class="row between"><h2 style="font-size:18px">${esc(batchLabel(g))}</h2><button class="btn ghost" id="bs-close">閉じる</button></div>
     <p class="small muted" style="margin:0">${g.rs.length}枚・${esc(netText(c))}${state.batches[id]?.sentAt?'・<span class="senttag">送信済み</span>':""}</p>
-    <textarea id="bs-msg" class="inp" style="min-height:280px;font-family:inherit;line-height:1.6" aria-label="LINEに送る文面">${esc(msg)}</textarea>
+    <textarea id="bs-msg" class="inp${c.net>0?" dog":""}" style="min-height:280px;font-family:inherit;line-height:1.6" aria-label="LINEに送る文面">${esc(msg)}</textarea>
     <div class="row"><button class="btn" id="bs-copy">コピー</button><a class="btn line-btn" id="bs-line" href="https://line.me/R/share?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">LINEで送る</a></div>
     <button class="btn big" id="bs-settle">振り込んでもらったので精算済みにする</button>
   </div></div>`;
