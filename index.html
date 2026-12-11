@@ -480,6 +480,11 @@ function boot(){
   updateCanImages(); state.nextPayer="me";
   try{ state.bookWho = localStorage.getItem(LS+"-bookwho") || "me"; state.bookMode = localStorage.getItem(LS+"-bookmode") || "cal"; }catch{ state.bookWho = "me"; state.bookMode = "cal"; }
   autoDelete(); ensureBatches();
+  for(const r of state.receipts) if(!r.settledAt && (r.items||[]).some(it=>isBag(it.name))){   // 未精算のレシートにもレジ袋のルールを当てる
+    const before = JSON.stringify(r.items.map(it=>it.cat));
+    r.items = applyBagRule(r.items.map(it=>({...it}))).map(({src, prevCat, ...it})=>it);
+    if(JSON.stringify(r.items.map(it=>it.cat))!==before) lsSave();
+  }
   loadImgIds();
   setSync(false,"この端末に保存"); render();
 }
@@ -934,6 +939,18 @@ function classify(name, reduced){
   if(reduced===false) return {cat:"daily", src:"tax10"};
   return {cat:"food", src:"unknown"};
 }
+// レジ袋:ほかの品が食費だけなら、レジ袋も食費(純哉2/3)に入れる
+const isBag = name => /レジ袋|レジぶくろ|レジブクロ|買物袋|買い物袋|有料袋|袋代|レジバッグ/.test(keyOf(name));
+function applyBagRule(items){
+  const others = items.filter(it => !isBag(it.name) && it.cat!=="skip" && (it.name||it.price));
+  const onlyFood = others.length>0 && others.every(it => it.cat==="food");
+  for(const it of items){
+    if(!isBag(it.name) || it.src==="manual") continue;
+    if(onlyFood){ if(it.cat!=="food"){ it.prevCat = it.cat; it.cat = "food"; } it.src = "bag"; }
+    else if(it.src==="bag" || (!it.src && it.cat==="food")){ it.cat = it.prevCat || "daily"; it.src = "list"; delete it.prevCat; }
+  }
+  return items;
+}
 async function readFiles(files){ for(const f of files) await readOne([f]); }
 async function readOne(group){
   {
@@ -947,12 +964,13 @@ async function readOne(group){
         const c = classify(name, reduced);
         return {name, price: Math.round(+it.price||0), reduced, cat:c.cat, src:c.src};
       }).filter(it => it.name || it.price);
+      applyBagRule(items);
       state.pendings = state.pendings.filter(x=>x.id!==p.id);
       const r = {id:uid(), store:String(out?.store||"").slice(0,40), date:/^\d{4}-\d{2}-\d{2}$/.test(out?.date||"")?out.date:today(),
         time: /^\d{1,2}:\d{2}/.test(out?.time||"") ? out.time.padStart(5,"0").slice(0,5) : null,
         total: Math.round(+out?.total||0)||null, payer: state.nextPayer||"me", items, createdAt:Date.now()};
       const sum = items.reduce((a,it)=>a+it.price,0);
-      if(items.length && r.total && sum===r.total && items.every(it=>it.src==="list") && !findDup(r)){
+      if(items.length && r.total && sum===r.total && items.every(it=>it.src==="list"||it.src==="bag") && !findDup(r)){
         await saveReceipt({...r, items: items.map(({name,price,cat,reduced})=>({name,price,cat,reduced}))});
         state.pendingImgs.set(r.id, keep); await storePhotos(r.id); render();
         toast(`${r.store||"レシート"} ${yen(sum)} を保存しました(全部リストどおり)`);
@@ -1094,10 +1112,11 @@ function openEditor(r){ if(ed && r.isNew){ edQueue.push(r); toast(`確認待ち�
 function closeEditor(){ if(ed){ state.pendingImgs.delete(ed.id); dropUrls(ed.id); } ed = null; $("#sheet-root").innerHTML = ""; if(edQueue.length) setTimeout(()=>openEditor(edQueue.shift()), 150); }
 function drawEditor(){
   if(!ed) return;
+  applyBagRule(ed.items);
   const sum = ed.items.reduce((a,it)=>a+(+it.price||0),0);
   const diff = ed.total ? ed.total - sum : 0;
-  const SRC = {list:"リスト", tax8:"軽減8%→食費", tax10:"10%→日用品", unknown:"税率不明", manual:"変更"};
-  const unreg = ed.items.filter(it=>it.src && it.src!=="list" && it.src!=="manual").length;
+  const SRC = {bag:"食費だけなので食費", list:"リスト", tax8:"軽減8%→食費", tax10:"10%→日用品", unknown:"税率不明", manual:"変更"};
+  const unreg = ed.items.filter(it=>it.src && it.src!=="list" && it.src!=="manual" && it.src!=="bag").length;
   const pills = (i, cur) => CAT_ORDER.map(c => `<button class="cpill" style="--cc:var(${CATS[c].cc})" aria-pressed="${cur===c}" data-ic="${i}" data-c="${c}">${esc(c==="me"?nm("me")+"用":c==="him"?nm("him")+"用":c==="skip"?CATS[c].short:catLabel(c))}</button>`).join("") + `<button class="cpill x" data-del="${i}" aria-label="この品目を削除">削除</button>`;
   $("#sheet-root").innerHTML = `<div class="sheet-bg" id="sheet-bg"><div class="sheet" role="dialog" aria-label="レシートの編集">
     <div class="row between"><h2 style="font-size:18px">${ed.isNew?"読み取り結果を確認":"レシートを編集"}</h2><button class="btn ghost" id="ed-close">閉じる</button></div>
@@ -1111,7 +1130,7 @@ function drawEditor(){
     <div class="field"><label>払った人</label><div class="seg"><button class="me" data-payer="me" aria-pressed="${ed.payer!=="him"}">${esc(nm("me"))}</button><button class="him" data-payer="him" aria-pressed="${ed.payer==="him"}">${esc(nm("him"))}</button></div></div>
     ${ed.isNew ? (d => d ? dupHtml(d) : "")(findDup({...ed, items: ed.items})) : ""}
     ${unreg?`<div class="check">リストにない品が <b>${unreg}</b> 件あります。娯楽費などに変えたい品だけタップして保存してください。保存すると次からこの分類で自動で分けます。</div>`:""}
-    <div class="items">${ed.items.map((it,i)=>`<div class="item${it.src && it.src!=="list" && it.src!=="manual"?" new":""}">
+    <div class="items">${ed.items.map((it,i)=>`<div class="item${it.src && it.src!=="list" && it.src!=="manual" && it.src!=="bag"?" new":""}">
         <input class="inp nm" data-in="${i}" data-f="name" value="${esc(it.name)}" aria-label="品名" placeholder="品名">
         <input class="inp pr" data-in="${i}" data-f="price" inputmode="numeric" value="${esc(it.price)}" aria-label="金額">
         <div class="cats">${it.src?`<span class="tag">${it.reduced?"軽 ":""}${esc(SRC[it.src]||"")}</span>`:(it.reduced?`<span class="tag">軽</span>`:"")}${pills(i,it.cat)}</div></div>`).join("")}</div>
@@ -1232,12 +1251,13 @@ function renderParts(){
 }
 
 async function commitEditor(){
+  applyBagRule(ed.items);
   const r = {...ed}; delete r.isNew;
   r.items = r.items.filter(it => it.name.trim() || it.price).map(it => { const o = {name:it.name.trim(), price:Math.round(+it.price||0), cat:it.cat}; if(it.reduced!=null) o.reduced = it.reduced; return o; });
   if(!r.items.length){ toast("品目がありません"); return; }
   let memChanged = false;
   for(const it of ed.items){
-    const k = normName(it.name); if(!k) continue;
+    const k = normName(it.name); if(!k || it.src==="bag") continue;
     // register new products, and anything whose category was changed by hand
     if(it.src==="manual" || (it.src && it.src!=="list")){ if(state.memory[k]!==it.cat){ delete state.memory[k]; state.memory[k] = it.cat; memChanged = true; } }
   }
