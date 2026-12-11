@@ -1153,6 +1153,7 @@ document.addEventListener("input", e => {
   if(ed && t.id==="ed-batch"){ ed.batch = t.value==="new" ? (state.openBatch = newBatch()) : t.value; }
   if(ed && t.id==="ed-date"){ ed.date = t.value; if(ed.isNew) drawEditor(); }
   if(t.id==="mem-q"){ renderSettings(); }
+  if(t.id==="bs-msg"){ $("#bs-line").href = "https://line.me/R/share?text=" + encodeURIComponent(t.value); }
   if(t.id==="msg"){ $("#btn-line").href = "https://line.me/R/share?text=" + encodeURIComponent(t.value); }
 });
 document.addEventListener("change", e => {
@@ -1177,7 +1178,10 @@ document.addEventListener("click", async e => {
   if(t.dataset.dismiss){ state.pendings = state.pendings.filter(p=>p.id!==t.dataset.dismiss); render(); return; }
   if(t.dataset.edit){ const r = state.receipts.find(x=>x.id===t.dataset.edit); if(r) openEditor(r); return; }
   if(t.id==="m-prev"||t.id==="m-next"){ const [y,m]=state.month.split("-").map(Number); const d=new Date(y, m-1+(t.id==="m-next"?1:-1), 1); state.month = d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); renderBook(); return; }
-  if(t.dataset.batch){ state.selBatch = t.dataset.batch; state.view = "settle"; render(); scrollTo(0,0); return; }
+  if(t.dataset.batch){ openBatchSheet(t.dataset.batch); return; }
+  if(t.id==="bs-close"){ closeEditor(); return; }
+  if(t.id==="bs-copy" || t.id==="bs-line"){ markSent(); if(t.id==="bs-copy") copy($("#bs-msg").value, "コピーしました。LINEに貼り付けてください"); setTimeout(()=>openBatchSheet(state.selBatch), 80); return; }
+  if(t.id==="bs-settle"){ if(t.dataset.sure){ closeEditor(); await doSettle(); } else { t.dataset.sure="1"; t.textContent="もう一度押すと精算済みにします"; } return; }
   if(t.dataset.selb){ state.selBatch = t.dataset.selb; render(); return; }
   if(t.id==="batch-close"){ state.openBatch = null; lsSave(); render(); toast("締めました。次に登録するレシートから新しいまとめになります"); return; }
   if(t.id==="btn-copy" || t.id==="btn-line"){ markSent(); }
@@ -1265,6 +1269,18 @@ async function commitEditor(){
   r.total = r.total || null;
   try{ await saveReceipt(r); await storePhotos(r.id); if(memChanged) await saveMemory(); closeEditor(); toast("保存しました"); }
   catch(err){ toast(err?.code==="permission_denied" ? "保存する権限がありません。編集できる権限で共有してもらってください" : "保存できませんでした"); }
+}
+function openBatchSheet(id){   // まとめをタップ → そのまとめだけのLINE文面
+  const g = batchGroups(curUnsettled()).find(x=>x.id===id); if(!g) return;
+  state.selBatch = id;
+  const c = compute(g.rs), msg = buildMessage(g.rs, c);
+  $("#sheet-root").innerHTML = `<div class="sheet-bg" id="sheet-bg"><div class="sheet" role="dialog" aria-label="${esc(batchLabel(g))}のLINE文面">
+    <div class="row between"><h2 style="font-size:18px">${esc(batchLabel(g))}</h2><button class="btn ghost" id="bs-close">閉じる</button></div>
+    <p class="small muted" style="margin:0">${g.rs.length}枚・${esc(netText(c))}${state.batches[id]?.sentAt?'・<span class="senttag">送信済み</span>':""}</p>
+    <textarea id="bs-msg" class="inp" style="min-height:280px;font-family:inherit;line-height:1.6" aria-label="LINEに送る文面">${esc(msg)}</textarea>
+    <div class="row"><button class="btn" id="bs-copy">コピー</button><a class="btn line-btn" id="bs-line" href="https://line.me/R/share?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">LINEで送る</a></div>
+    <button class="btn big" id="bs-settle">振り込んでもらったので精算済みにする</button>
+  </div></div>`;
 }
 function markSent(){   // 送った(コピーした)まとめに「送信済み」の印をつけて締める
   const {g} = selGroup(curUnsettled()); if(!g) return;
