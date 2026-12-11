@@ -1,5 +1,5 @@
 // オフラインでも開けるようにするための仕組み(画面のファイルを端末に保存しておく)
-const CACHE = "futari-v8";
+const CACHE = "futari-v9";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -9,7 +9,7 @@ self.addEventListener("fetch", e => {
   if (url.hostname === "generativelanguage.googleapis.com" || url.hostname === "api.anthropic.com") return; // 読み取りは毎回ネット
   if (req.mode === "navigate" || (url.origin === location.origin && /\/(index\.html)?$/.test(url.pathname))) {
     // 画面: ネットがあれば最新を取りに行き、なければ保存してあるものを使う
-    e.respondWith(fetch(req).then(res => { const cp = res.clone(); caches.open(CACHE).then(c => c.put("./index.html", cp)); return res; })
+    e.respondWith(fetch(req.url, {cache: "no-cache", credentials: "same-origin"}).then(res => { if (res.ok) { const cp = res.clone(); caches.open(CACHE).then(c => c.put("./index.html", cp)); } return res; })
       .catch(() => caches.match("./index.html")));
     return;
   }
