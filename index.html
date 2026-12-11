@@ -638,7 +638,9 @@ function buildMessage(list, c){
   const expr = terms.join("").replace(/^\+/,"");
   const sum = terms.length>1 ? `${expr}=${c.net<0?"-":""}${yen(Math.abs(c.net))}` : expr;
   const tail = c.net>0 ? "上記金額送金お願いします。" : c.net<0 ? `上記金額を${nm("him")}に送金します。` : "今回は精算なしです。";
-  return blocks.join("\n\n") + "\n\n" + sum + "\n\n" + tail;
+  const body = blocks.join("\n\n") + "\n\n" + sum + "\n\n" + tail;
+  const dogs = "🐶".repeat(10);   // 純哉が払うときだけ、最初と最後に犬を並べる
+  return c.net>0 ? `${dogs}\n\n${body}\n\n${dogs}` : body;
 }
 // one receipt -> what each person records in their own household book (matches the settlement lines)
 function personSplit(r){
