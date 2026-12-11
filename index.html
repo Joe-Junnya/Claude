@@ -179,6 +179,8 @@ table.brk tr:last-child td{border-bottom:0}
 .cpill.x{margin-left:auto;border:0;color:var(--muted);padding:3px 6px}
 .check{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--bg);font-size:14px;flex-wrap:wrap}
 .check.bad{background:var(--warn-soft);color:var(--warn)}
+.check.dup{align-items:flex-start;line-height:1.6}
+.check.dup .btn{flex:none}
 .thumb{max-height:120px;border-radius:8px;border:1px solid var(--line)}
 .ledger{display:flex;flex-direction:column;gap:14px}
 .cal{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
@@ -424,8 +426,8 @@ function toast(t){ const el=$("#toast"); el.textContent=t; el.hidden=false; clea
 
 /* ---------- storage ---------- */
 const LS = "futari-receipt-local";
-function lsLoad(){ try{ const j = JSON.parse(localStorage.getItem(LS)||"null"); if(j){ state.receipts=j.receipts||[]; state.settlements=j.settlements||[]; if(j.settings) state.settings=j.settings; state.memory=j.memory||{}; state.ledger=j.ledger||[]; } }catch{} if(!state.ledger) state.ledger=[]; }
-function lsSave(){ try{ localStorage.setItem(LS, JSON.stringify({receipts:state.receipts,settlements:state.settlements,settings:state.settings,memory:state.memory,ledger:state.ledger||[]})); }catch{} }
+function lsLoad(){ try{ const j = JSON.parse(localStorage.getItem(LS)||"null"); if(j){ state.receipts=j.receipts||[]; state.settlements=j.settlements||[]; if(j.settings) state.settings=j.settings; state.memory=j.memory||{}; state.ledger=j.ledger||[]; state.sigs=j.sigs||[]; } }catch{} if(!state.ledger) state.ledger=[]; }
+function lsSave(){ try{ localStorage.setItem(LS, JSON.stringify({receipts:state.receipts,settlements:state.settlements,settings:state.settings,memory:state.memory,ledger:state.ledger||[],sigs:state.sigs||[]})); }catch{} }
 
 async function saveReceipt(r){
   if(state.db){ await state.db.doc("receipts/"+r.id).set(r); }
@@ -830,10 +832,10 @@ function buildPrompt(n){
 - reduced はその品目が軽減税率(8%)の対象かどうか。品名の横の「※」「＊」「軽」「★」などのマーク(レシート下部の「※印は軽減税率対象」のような説明に従う)や、8%対象としてまとめられた区分で判断する。わからなければ null。
 - 税抜表示のレシートなら、8%/10%で税込にし、品目の合計がレシートの合計(税込)と一致するよう端数を最も高い品目で調整する。
 - 小計・合計・税・お預り・お釣り・ポイントの行は items に入れない。
-- date はレシートの日付 YYYY-MM-DD。読めなければ null。total は合計金額(税込・ポイント利用前)。store は店名(短く)。
+- date はレシートの日付 YYYY-MM-DD。読めなければ null。time はレジの時刻 HH:MM(24時間)。読めなければ null。total は合計金額(税込・ポイント利用前)。store は店名(短く)。
 
 JSONだけを返してください:
-{"store":"...","date":"YYYY-MM-DD","total":1234,"items":[{"name":"...","price":123,"reduced":true}]}`;
+{"store":"...","date":"YYYY-MM-DD","time":"HH:MM","total":1234,"items":[{"name":"...","price":123,"reduced":true}]}`;
 }
 const keyOf = s => String(s||"").normalize("NFKC").replace(/\s+/g,"").toLowerCase();
 function classify(name, reduced){
@@ -864,9 +866,10 @@ async function readOne(group){
       }).filter(it => it.name || it.price);
       state.pendings = state.pendings.filter(x=>x.id!==p.id);
       const r = {id:uid(), store:String(out?.store||"").slice(0,40), date:/^\d{4}-\d{2}-\d{2}$/.test(out?.date||"")?out.date:today(),
+        time: /^\d{1,2}:\d{2}/.test(out?.time||"") ? out.time.padStart(5,"0").slice(0,5) : null,
         total: Math.round(+out?.total||0)||null, payer: state.nextPayer||"me", items, createdAt:Date.now()};
       const sum = items.reduce((a,it)=>a+it.price,0);
-      if(items.length && r.total && sum===r.total && items.every(it=>it.src==="list")){
+      if(items.length && r.total && sum===r.total && items.every(it=>it.src==="list") && !findDup(r)){
         await saveReceipt({...r, items: items.map(({name,price,cat,reduced})=>({name,price,cat,reduced}))});
         state.pendingImgs.set(r.id, keep); await storePhotos(r.id); render();
         toast(`${r.store||"レシート"} ${yen(sum)} を保存しました(全部リストどおり)`);
@@ -878,6 +881,37 @@ async function readOne(group){
     renderReceipts(curUnsettled());
   }
 }
+/* ---------- 重複チェック ---------- */
+const sigOf = r => ({id:r.id, date:r.date||"", time:r.time||null, store:r.store||"", total: r.total || (r.items||[]).reduce((a,it)=>a+(+it.price||0),0),
+  items:(r.items||[]).map(it=>keyOf(it.name)).filter(Boolean).slice(0,40), settledAt:r.settledAt||null});
+function dupScore(a, b){
+  if(a.time && b.time && a.date===b.date && a.time!==b.time) return null;      // 同じ日でも時刻が違えば別の買い物
+  const hit = [];
+  if(a.date && a.date===b.date) hit.push("日付");
+  if(a.time && a.time===b.time) hit.push("時刻");
+  const sa = keyOf(a.store), sb = keyOf(b.store);
+  if(sa && sb && (sa===sb || (Math.min(sa.length,sb.length)>=2 && (sa.includes(sb)||sb.includes(sa))))) hit.push("店名");
+  if(a.total && a.total===b.total) hit.push("金額");
+  if(a.items.length && b.items.length){
+    const bs = new Set(b.items); const same = a.items.filter(x=>bs.has(x)).length;
+    if(same/Math.max(a.items.length,b.items.length) >= 0.6) hit.push("品目");
+  }
+  const strong = hit.includes("金額") || hit.includes("品目");
+  return hit.length>=3 && strong ? hit : null;
+}
+function findDup(r){
+  const a = sigOf(r); let best = null;
+  const pool = [...state.receipts.filter(x=>x.id!==r.id).map(sigOf), ...(state.sigs||[]).filter(x=>x.id!==r.id)];
+  for(const b of pool){ const hit = dupScore(a,b); if(hit && (!best || hit.length>best.hit.length)) best = {...b, hit}; }
+  return best;
+}
+function dupHtml(d){
+  const [, m, dd] = (d.date||"--").split("-");
+  return `<div class="check bad dup" role="alert"><div><b>前に登録していませんか？</b><br>
+    ${d.date?`${+m}/${+dd}`:""}${d.time?` ${esc(d.time)}`:""} ${esc(d.store||"(店名なし)")} ${yen(d.total||0)}${d.settledAt?"(精算済み)":"(未精算)"} と<b>${d.hit.join("・")}</b>が同じです。<br>
+    同じレシートなら「登録しない」を、別の買い物ならそのまま保存してください。</div>
+    <button class="btn" id="ed-discard">登録しない</button></div>`;
+}
 async function blobToBase64(b){ return await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(String(fr.result).split(",")[1]); fr.onerror=rej; fr.readAsDataURL(b); }); }
 function keepMonths(){ const v = state.settings.keepMonths; return v==null ? 3 : +v; }
 function autoDelete(){
@@ -888,6 +922,9 @@ function autoDelete(){
   const gone = state.receipts.filter(old).length;
   if(!gone) return;
   registerLedger(state.receipts.filter(old));   // 消す前に家計簿へ登録しておく
+  const keepSig = new Date(); keepSig.setFullYear(keepSig.getFullYear()-1);
+  const ks = keepSig.toISOString().slice(0,10);
+  state.sigs = [...(state.sigs||[]).filter(x=>x.date>=ks), ...state.receipts.filter(old).map(sigOf)];   // 重複チェック用の控え(写真なし・1年分)
   for(const r of state.receipts.filter(old)) deletePhotos(r.id);
   state.receipts = state.receipts.filter(r=>!old(r));
   state.settlements = state.settlements.filter(x => (x.createdAt||0) >= d.getTime());
@@ -987,6 +1024,7 @@ function drawEditor(){
       <div class="field"><label for="ed-date">日付</label><input class="inp" type="date" id="ed-date" value="${esc(ed.date)}"></div>
     </div>
     <div class="field"><label>払った人</label><div class="seg"><button class="me" data-payer="me" aria-pressed="${ed.payer!=="him"}">${esc(nm("me"))}</button><button class="him" data-payer="him" aria-pressed="${ed.payer==="him"}">${esc(nm("him"))}</button></div></div>
+    ${ed.isNew ? (d => d ? dupHtml(d) : "")(findDup({...ed, items: ed.items})) : ""}
     ${unreg?`<div class="check">リストにない品が <b>${unreg}</b> 件あります。娯楽費などに変えたい品だけタップして保存してください。保存すると次からこの分類で自動で分けます。</div>`:""}
     <div class="items">${ed.items.map((it,i)=>`<div class="item${it.src && it.src!=="list" && it.src!=="manual"?" new":""}">
         <input class="inp nm" data-in="${i}" data-f="name" value="${esc(it.name)}" aria-label="品名" placeholder="品名">
@@ -1008,7 +1046,7 @@ document.addEventListener("input", e => {
   const t = e.target;
   if(ed && t.dataset.in){ const it = ed.items[+t.dataset.in]; if(t.dataset.f==="price"){ it.price = Math.round(+String(t.value).replace(/[^\d-]/g,"")||0); const ck=$(".check"); if(ck){ const pos=t.selectionStart; drawEditor(); const el=document.querySelector(`[data-in="${t.dataset.in}"][data-f="price"]`); el?.focus(); try{el?.setSelectionRange(pos,pos);}catch{} } } else it.name = t.value; }
   if(ed && t.id==="ed-store") ed.store = t.value;
-  if(ed && t.id==="ed-date") ed.date = t.value;
+  if(ed && t.id==="ed-date"){ ed.date = t.value; if(ed.isNew) drawEditor(); }
   if(t.id==="mem-q"){ renderSettings(); }
   if(t.id==="msg"){ $("#btn-line").href = "https://line.me/R/share?text=" + encodeURIComponent(t.value); }
 });
@@ -1052,7 +1090,7 @@ document.addEventListener("click", async e => {
   if(t.id==="parts-cancel"){ state.parts=[]; renderParts(); return; }
   if(t.id==="parts-go"){ const g=[...state.parts]; state.parts=[]; state.longMode=false; renderParts(); readOne(g); return; }
   if(t.dataset.np){ state.nextPayer = t.dataset.np; renderReceipts(curUnsettled()); return; }
-  if(t.id==="bk-export"){ downloadFile(`レシート帳バックアップ_${today()}.json`, new Blob([JSON.stringify({receipts:state.receipts,settlements:state.settlements,settings:state.settings,memory:state.memory,ledger:state.ledger||[]},null,1)],{type:"application/json"})); return; }
+  if(t.id==="bk-export"){ downloadFile(`レシート帳バックアップ_${today()}.json`, new Blob([JSON.stringify({receipts:state.receipts,settlements:state.settlements,settings:state.settings,memory:state.memory,ledger:state.ledger||[],sigs:state.sigs||[]},null,1)],{type:"application/json"})); return; }
   if(t.id==="bk-import"){ $("#import-file").click(); return; }
   if(t.id==="mem-clear"){ if(t.dataset.sure){ state.memory = {}; await saveMemory().catch(()=>{}); render(); toast("リストを消しました"); } else { t.dataset.sure="1"; t.textContent="もう一度押すと全部消します"; } return; }
   if(t.id==="mem-add"){ const w=$("#mem-word").value.trim(); if(!w){ $("#mem-word").focus(); return; } state.memory[w.slice(0,30)] = $("#mem-cat").value; $("#mem-word").value=""; await saveMemory().catch(()=>{}); renderSettings(); toast(`「${w}」を追加しました`); return; }
@@ -1060,6 +1098,7 @@ document.addEventListener("click", async e => {
   // editor
   if(!ed) return;
   if(t.id==="ed-close"){ closeEditor(); return; }
+  if(t.id==="ed-discard"){ closeEditor(); toast("登録しませんでした"); return; }
   if(t.id==="ed-addphoto"){ $("#ed-file").click(); return; }
   if(t.dataset.phdel!=null){ const cur = [...await photosOf(ed.id)]; cur.splice(+t.dataset.phdel,1); state.pendingImgs.set(ed.id, cur); dropUrls(ed.id); fillEditorPhotos(); return; }
   if(t.dataset.payer){ ed.payer = t.dataset.payer; drawEditor(); return; }
@@ -1164,6 +1203,7 @@ async function importBackup(f){
     const hs = new Set(state.settlements.map(x=>x.id)); state.settlements.push(...(j.settlements||[]).filter(x=>x && x.id && !hs.has(x.id)));
     if(j.settings) state.settings = j.settings; if(j.memory) state.memory = {...j.memory, ...state.memory};
     const hl = new Set((state.ledger||[]).map(x=>x.id)); state.ledger = [...(state.ledger||[]), ...(j.ledger||[]).filter(x=>x && x.id && !hl.has(x.id))];
+    const hsg = new Set((state.sigs||[]).map(x=>x.id)); state.sigs = [...(state.sigs||[]), ...(j.sigs||[]).filter(x=>x && x.id && !hsg.has(x.id))];
     lsSave(); render(); toast(`${add.length}枚のレシートを戻しました`);
   }catch{ toast("このファイルは読み込めませんでした"); }
 }
