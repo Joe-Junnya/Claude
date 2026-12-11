@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#17645A">
+<meta name="theme-color" content="#5FD3F5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>ふたりのレシート帳</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="レシート帳">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Maru+Gothic:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&family=Mochiy+Pop+One&family=M+PLUS+Rounded+1c:wght@400;500;700;800&family=Fredoka:wght@500;600;700&display=swap">
-<script>try{document.documentElement.dataset.look=localStorage.getItem("futari-receipt-local-look")||"pop"}catch(e){document.documentElement.dataset.look="pop"}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Maru+Gothic:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&family=Mochiy+Pop+One&family=M+PLUS+Rounded+1c:wght@400;500;700;800&family=Fredoka:wght@500;600;700&family=Reggae+One&display=swap">
+<script>try{document.documentElement.dataset.look=localStorage.getItem("futari-receipt-local-look")||"sea"}catch(e){document.documentElement.dataset.look="sea"}</script>
 <style>
 :root{padding-top:env(safe-area-inset-top,0px)}
 body{margin:0}
@@ -274,102 +274,175 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
     radial-gradient(circle at 150px 140px, transparent 0 15px, rgba(143,216,255,.2) 16px 18px, transparent 19px),
     radial-gradient(circle at 60px 180px, rgba(143,216,255,.2) 0 3px, transparent 4px),
     linear-gradient(180deg, #123A78 0%, var(--bg) 220px)}}
-:root[data-look="pop"] h1,:root[data-look="pop"] h2,:root[data-look="pop"] h3{font-weight:400;letter-spacing:.02em}
-:root[data-look="pop"] header.top h1{font-size:22px;white-space:nowrap;color:#fff;-webkit-text-stroke:5px var(--ol);paint-order:stroke fill;
+:root:is([data-look="pop"],[data-look="sea"]) h1,:root:is([data-look="pop"],[data-look="sea"]) h2,:root:is([data-look="pop"],[data-look="sea"]) h3{font-weight:400;letter-spacing:.02em}
+:root:is([data-look="pop"],[data-look="sea"]) header.top h1{font-size:22px;white-space:nowrap;color:#fff;-webkit-text-stroke:5px var(--ol);paint-order:stroke fill;
   text-shadow:4px 4px 0 var(--ol);transform:rotate(-2deg);transform-origin:left center;letter-spacing:.04em}
-:root[data-look="pop"] header.top h1::after{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;margin-left:6px;vertical-align:top;
+:root:is([data-look="pop"],[data-look="sea"]) header.top h1::after{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;margin-left:6px;vertical-align:top;
   border:var(--bw) solid var(--ol);background:var(--pop-mint);box-shadow:16px -8px 0 -2px var(--pop-sun),16px -8px 0 0 var(--ol)}
-:root[data-look="pop"] .sync{white-space:nowrap;font-size:11px;background:var(--surface);border:var(--bw) solid var(--ol);border-radius:999px;padding:3px 10px;color:var(--ink);font-weight:700;box-shadow:var(--sh-s)}
-:root[data-look="pop"] .dot{border:2px solid var(--ol);width:10px;height:10px}
-:root[data-look="pop"] .dot.on{background:var(--pop-mint)}
+:root:is([data-look="pop"],[data-look="sea"]) .sync{white-space:nowrap;font-size:11px;background:var(--surface);border:var(--bw) solid var(--ol);border-radius:999px;padding:3px 10px;color:var(--ink);font-weight:700;box-shadow:var(--sh-s)}
+:root:is([data-look="pop"],[data-look="sea"]) .dot{border:2px solid var(--ol);width:10px;height:10px}
+:root:is([data-look="pop"],[data-look="sea"]) .dot.on{background:var(--pop-mint)}
 /* カード・ボタン:太いフチ+ずらした影 */
-:root[data-look="pop"] .card,:root[data-look="pop"] .batch,:root[data-look="pop"] .day,:root[data-look="pop"] .cal,:root[data-look="pop"] .msg{
+:root:is([data-look="pop"],[data-look="sea"]) .card,:root:is([data-look="pop"],[data-look="sea"]) .batch,:root:is([data-look="pop"],[data-look="sea"]) .day,:root:is([data-look="pop"],[data-look="sea"]) .cal,:root:is([data-look="pop"],[data-look="sea"]) .msg{
   border:var(--bw) solid var(--ol);border-radius:22px;box-shadow:var(--sh)}
-:root[data-look="pop"] .btn{border:var(--bw) solid var(--ol);border-radius:999px;font-weight:800;box-shadow:var(--sh-s);background:var(--surface);
+:root:is([data-look="pop"],[data-look="sea"]) .btn{border:var(--bw) solid var(--ol);border-radius:999px;font-weight:800;box-shadow:var(--sh-s);background:var(--surface);
   transition:transform .08s,box-shadow .08s}
-:root[data-look="pop"] .btn:active:not(:disabled){transform:translate(2px,2px);box-shadow:0 0 0 var(--ol)}
-:root[data-look="pop"] .btn.primary{background:var(--accent);color:#fff;border-color:var(--ol)}
-:root[data-look="pop"] .btn.big{font-family:var(--f-head);font-weight:400;font-size:17px;letter-spacing:.03em}
-:root[data-look="pop"] .btn.ghost{border-color:transparent;box-shadow:none;background:none;color:var(--muted)}
-:root[data-look="pop"] .btn.ghost.danger{color:var(--warn)}
-:root[data-look="pop"] .line-btn{background:#06C755;color:#fff}
-:root[data-look="pop"] #btn-photo{background:linear-gradient(180deg,#5C8DFF,#2F6BFF);font-size:16px;line-height:1.35}
-:root[data-look="pop"] #btn-photo:disabled{opacity:1;background:var(--pop-sky);color:var(--ol)}
-:root[data-look="pop"] .inp{border:var(--bw) solid var(--ol);border-radius:14px;background:var(--surface)}
-:root[data-look="pop"] .seg{border:var(--bw) solid var(--ol);border-radius:999px;box-shadow:var(--sh-s);background:var(--surface)}
-:root[data-look="pop"] .seg button{font-weight:800}
-:root[data-look="pop"] .seg button + button{border-left:var(--bw) solid var(--ol)}
+:root:is([data-look="pop"],[data-look="sea"]) .btn:active:not(:disabled){transform:translate(2px,2px);box-shadow:0 0 0 var(--ol)}
+:root:is([data-look="pop"],[data-look="sea"]) .btn.primary{background:var(--accent);color:#fff;border-color:var(--ol)}
+:root:is([data-look="pop"],[data-look="sea"]) .btn.big{font-family:var(--f-head);font-weight:400;font-size:17px;letter-spacing:.03em}
+:root:is([data-look="pop"],[data-look="sea"]) .btn.ghost{border-color:transparent;box-shadow:none;background:none;color:var(--muted)}
+:root:is([data-look="pop"],[data-look="sea"]) .btn.ghost.danger{color:var(--warn)}
+:root:is([data-look="pop"],[data-look="sea"]) .line-btn{background:#06C755;color:#fff}
+:root:is([data-look="pop"],[data-look="sea"]) #btn-photo{background:linear-gradient(180deg,#5C8DFF,#2F6BFF);font-size:16px;line-height:1.35}
+:root:is([data-look="pop"],[data-look="sea"]) #btn-photo:disabled{opacity:1;background:var(--pop-sky);color:var(--ol)}
+:root:is([data-look="pop"],[data-look="sea"]) .inp{border:var(--bw) solid var(--ol);border-radius:14px;background:var(--surface)}
+:root:is([data-look="pop"],[data-look="sea"]) .seg{border:var(--bw) solid var(--ol);border-radius:999px;box-shadow:var(--sh-s);background:var(--surface)}
+:root:is([data-look="pop"],[data-look="sea"]) .seg button{font-weight:800}
+:root:is([data-look="pop"],[data-look="sea"]) .seg button + button{border-left:var(--bw) solid var(--ol)}
 /* 見出し:泡つき */
-:root[data-look="pop"] .sec-h h2{font-size:18px;display:inline-flex;align-items:center;gap:8px;color:var(--ink)}
-:root[data-look="pop"] .sec-h h2::before{content:"";width:14px;height:14px;border-radius:50%;border:var(--bw) solid var(--ol);background:var(--pop-mint);flex:none;
+:root:is([data-look="pop"],[data-look="sea"]) .sec-h h2{font-size:18px;display:inline-flex;align-items:center;gap:8px;color:var(--ink)}
+:root:is([data-look="pop"],[data-look="sea"]) .sec-h h2::before{content:"";width:14px;height:14px;border-radius:50%;border:var(--bw) solid var(--ol);background:var(--pop-mint);flex:none;
   box-shadow:inset -3px -3px 0 rgba(15,35,80,.18)}
-:root[data-look="pop"] .card > h2,:root[data-look="pop"] .card h2{color:var(--ink)}
+:root:is([data-look="pop"],[data-look="sea"]) .card > h2,:root:is([data-look="pop"],[data-look="sea"]) .card h2{color:var(--ink)}
 /* レシート */
-:root[data-look="pop"] .slip{border:var(--bw) solid var(--ol);border-radius:18px;box-shadow:var(--sh-s);background:var(--paper)}
-:root[data-look="pop"] .slip .store{font-weight:800;font-size:16px}
-:root[data-look="pop"] .slip .amt,:root[data-look="pop"] .entry .am,:root[data-look="pop"] .bhead .bn{font-family:var(--f-num);font-weight:700;font-size:18px}
-:root[data-look="pop"] .who{border:2px solid var(--ol);color:#fff!important;font-weight:800}
-:root[data-look="pop"] .who.me{background:var(--me)} :root[data-look="pop"] .who.him{background:var(--him)}
-:root[data-look="pop"] .catbar{height:10px;border-radius:999px;border:2px solid var(--ol);background:var(--surface)}
-:root[data-look="pop"] .camtag{background:var(--pop-sun);color:var(--ol);border:2px solid var(--ol);border-radius:999px;padding:0 6px;font-weight:800}
-:root[data-look="pop"] .batch{background:linear-gradient(180deg,var(--accent-soft),var(--surface) 90px);padding:12px}
-:root[data-look="pop"] .bhead .bt{font-family:var(--f-head);font-weight:400;font-size:16px}
-:root[data-look="pop"] .bhead .bgo{display:inline-block;justify-self:start;background:var(--accent);color:#fff;border:var(--bw) solid var(--ol);border-radius:999px;
+:root:is([data-look="pop"],[data-look="sea"]) .slip{border:var(--bw) solid var(--ol);border-radius:18px;box-shadow:var(--sh-s);background:var(--paper)}
+:root:is([data-look="pop"],[data-look="sea"]) .slip .store{font-weight:800;font-size:16px}
+:root:is([data-look="pop"],[data-look="sea"]) .slip .amt,:root:is([data-look="pop"],[data-look="sea"]) .entry .am,:root:is([data-look="pop"],[data-look="sea"]) .bhead .bn{font-family:var(--f-num);font-weight:700;font-size:18px}
+:root:is([data-look="pop"],[data-look="sea"]) .who{border:2px solid var(--ol);color:#fff!important;font-weight:800}
+:root:is([data-look="pop"],[data-look="sea"]) .who.me{background:var(--me)} :root:is([data-look="pop"],[data-look="sea"]) .who.him{background:var(--him)}
+:root:is([data-look="pop"],[data-look="sea"]) .catbar{height:10px;border-radius:999px;border:2px solid var(--ol);background:var(--surface)}
+:root:is([data-look="pop"],[data-look="sea"]) .camtag{background:var(--pop-sun);color:var(--ol);border:2px solid var(--ol);border-radius:999px;padding:0 6px;font-weight:800}
+:root:is([data-look="pop"],[data-look="sea"]) .batch{background:linear-gradient(180deg,var(--accent-soft),var(--surface) 90px);padding:12px}
+:root:is([data-look="pop"],[data-look="sea"]) .bhead .bt{font-family:var(--f-head);font-weight:400;font-size:16px}
+:root:is([data-look="pop"],[data-look="sea"]) .bhead .bgo{display:inline-block;justify-self:start;background:var(--accent);color:#fff;border:var(--bw) solid var(--ol);border-radius:999px;
   padding:3px 12px;box-shadow:var(--sh-s);margin-top:6px;font-weight:800}
-:root[data-look="pop"] .senttag{background:var(--pop-mint);color:var(--ol);border:2px solid var(--ol);font-weight:800}
-:root[data-look="pop"] .addtag{border:2px solid var(--ol);font-weight:800}
-:root[data-look="pop"] .pending{border:var(--bw) dashed var(--ol);border-radius:18px;background:var(--surface);color:var(--ink)}
-:root[data-look="pop"] .spin{border:3px solid var(--pop-sky);border-top-color:var(--ol)}
+:root:is([data-look="pop"],[data-look="sea"]) .senttag{background:var(--pop-mint);color:var(--ol);border:2px solid var(--ol);font-weight:800}
+:root:is([data-look="pop"],[data-look="sea"]) .addtag{border:2px solid var(--ol);font-weight:800}
+:root:is([data-look="pop"],[data-look="sea"]) .pending{border:var(--bw) dashed var(--ol);border-radius:18px;background:var(--surface);color:var(--ink)}
+:root:is([data-look="pop"],[data-look="sea"]) .spin{border:3px solid var(--pop-sky);border-top-color:var(--ol)}
 /* 精算 */
-:root[data-look="pop"] .bigline .val{font-family:var(--f-num);font-weight:700;font-size:44px;color:var(--ink);
+:root:is([data-look="pop"],[data-look="sea"]) .bigline .val{font-family:var(--f-num);font-weight:700;font-size:44px;color:var(--ink);
   background:linear-gradient(transparent 62%, var(--pop-mint) 62% 92%, transparent 92%);padding-inline:4px}
-:root[data-look="pop"] .dir{font-family:var(--f-head);font-weight:400}
-:root[data-look="pop"] .bchip{border:var(--bw) solid var(--ol);border-radius:18px;box-shadow:var(--sh-s)}
-:root[data-look="pop"] .bchip[aria-pressed="true"]{background:var(--accent-soft);box-shadow:var(--sh)}
-:root[data-look="pop"] .cat::before{border:2px solid var(--ol);width:12px;height:12px;border-radius:50%}
-:root[data-look="pop"] .cpill{border:2px solid var(--ol);color:var(--ink);font-weight:700;background:var(--surface)}
-:root[data-look="pop"] .cpill[aria-pressed="true"]{background:var(--cc);color:#fff;border-color:var(--ol);box-shadow:var(--sh-s)}
-:root[data-look="pop"] .cpill.x{border:0;background:none;box-shadow:none;color:var(--muted)}
-:root[data-look="pop"] .check{border:2px solid var(--ol);border-radius:16px;background:var(--accent-soft);color:var(--ink)}
-:root[data-look="pop"] .check.bad{background:var(--warn-soft);color:var(--warn)}
-:root[data-look="pop"] .tag{border:2px dashed var(--ol);color:var(--ink)}
-:root[data-look="pop"] .item.new{background:#FFF7C9;border-radius:14px}
+:root:is([data-look="pop"],[data-look="sea"]) .dir{font-family:var(--f-head);font-weight:400}
+:root:is([data-look="pop"],[data-look="sea"]) .bchip{border:var(--bw) solid var(--ol);border-radius:18px;box-shadow:var(--sh-s)}
+:root:is([data-look="pop"],[data-look="sea"]) .bchip[aria-pressed="true"]{background:var(--accent-soft);box-shadow:var(--sh)}
+:root:is([data-look="pop"],[data-look="sea"]) .cat::before{border:2px solid var(--ol);width:12px;height:12px;border-radius:50%}
+:root:is([data-look="pop"],[data-look="sea"]) .cpill{border:2px solid var(--ol);color:var(--ink);font-weight:700;background:var(--surface)}
+:root:is([data-look="pop"],[data-look="sea"]) .cpill[aria-pressed="true"]{background:var(--cc);color:#fff;border-color:var(--ol);box-shadow:var(--sh-s)}
+:root:is([data-look="pop"],[data-look="sea"]) .cpill.x{border:0;background:none;box-shadow:none;color:var(--muted)}
+:root:is([data-look="pop"],[data-look="sea"]) .check{border:2px solid var(--ol);border-radius:16px;background:var(--accent-soft);color:var(--ink)}
+:root:is([data-look="pop"],[data-look="sea"]) .check.bad{background:var(--warn-soft);color:var(--warn)}
+:root:is([data-look="pop"],[data-look="sea"]) .tag{border:2px dashed var(--ol);color:var(--ink)}
+:root:is([data-look="pop"],[data-look="sea"]) .item.new{background:#FFF7C9;border-radius:14px}
 /* 家計簿 */
-:root[data-look="pop"] .monthnav h2{font-size:22px;color:#fff;-webkit-text-stroke:4px var(--ol);paint-order:stroke fill;text-shadow:3px 3px 0 var(--ol)}
-:root[data-look="pop"] .monthnav .btn{width:44px;height:44px;padding:0;font-size:18px}
-:root[data-look="pop"] .bar-row .track{height:14px;border:2px solid var(--ol);border-radius:999px;background:var(--surface)}
-:root[data-look="pop"] .bar-row .fill{border-radius:0}
-:root[data-look="pop"] .split2 .v{font-family:var(--f-num);font-weight:700}
-:root[data-look="pop"] .cal{gap:4px;padding:10px}
-:root[data-look="pop"] .cal .wd{font-weight:800}
-:root[data-look="pop"] .cal .cd{border-radius:14px}
-:root[data-look="pop"] .cal .cd .dn{font-family:var(--f-num);font-weight:600;font-size:14px}
-:root[data-look="pop"] .cal .cd.has{background:var(--accent-soft);border:2px solid var(--ol)}
-:root[data-look="pop"] .cal .cd[aria-pressed="true"]{background:var(--pop-sun);border:var(--bw) solid var(--ol);box-shadow:var(--sh-s)}
-:root[data-look="pop"] .cal .cd .dots i{border:1.5px solid var(--ol);width:7px;height:7px;background:var(--pop-mint)}
-:root[data-look="pop"] .cal .cd .dots i.p{background:var(--warn)}
-:root[data-look="pop"] .day-h{background:var(--accent-soft);border-bottom:var(--bw) solid var(--ol);font-family:var(--f-head);font-weight:400}
-:root[data-look="pop"] .entry.pend{background:#FFF7C9}
+:root:is([data-look="pop"],[data-look="sea"]) .monthnav h2{font-size:22px;color:#fff;-webkit-text-stroke:4px var(--ol);paint-order:stroke fill;text-shadow:3px 3px 0 var(--ol)}
+:root:is([data-look="pop"],[data-look="sea"]) .monthnav .btn{width:44px;height:44px;padding:0;font-size:18px}
+:root:is([data-look="pop"],[data-look="sea"]) .bar-row .track{height:14px;border:2px solid var(--ol);border-radius:999px;background:var(--surface)}
+:root:is([data-look="pop"],[data-look="sea"]) .bar-row .fill{border-radius:0}
+:root:is([data-look="pop"],[data-look="sea"]) .split2 .v{font-family:var(--f-num);font-weight:700}
+:root:is([data-look="pop"],[data-look="sea"]) .cal{gap:4px;padding:10px}
+:root:is([data-look="pop"],[data-look="sea"]) .cal .wd{font-weight:800}
+:root:is([data-look="pop"],[data-look="sea"]) .cal .cd{border-radius:14px}
+:root:is([data-look="pop"],[data-look="sea"]) .cal .cd .dn{font-family:var(--f-num);font-weight:600;font-size:14px}
+:root:is([data-look="pop"],[data-look="sea"]) .cal .cd.has{background:var(--accent-soft);border:2px solid var(--ol)}
+:root:is([data-look="pop"],[data-look="sea"]) .cal .cd[aria-pressed="true"]{background:var(--pop-sun);border:var(--bw) solid var(--ol);box-shadow:var(--sh-s)}
+:root:is([data-look="pop"],[data-look="sea"]) .cal .cd .dots i{border:1.5px solid var(--ol);width:7px;height:7px;background:var(--pop-mint)}
+:root:is([data-look="pop"],[data-look="sea"]) .cal .cd .dots i.p{background:var(--warn)}
+:root:is([data-look="pop"],[data-look="sea"]) .day-h{background:var(--accent-soft);border-bottom:var(--bw) solid var(--ol);font-family:var(--f-head);font-weight:400}
+:root:is([data-look="pop"],[data-look="sea"]) .entry.pend{background:#FFF7C9}
 /* 下のタブ */
-:root[data-look="pop"] nav.tabs{background:var(--surface);border-top:var(--bw) solid var(--ol)}
-:root[data-look="pop"] nav.tabs button{color:var(--ink);font-weight:800;border:var(--bw) solid transparent;border-radius:16px}
-:root[data-look="pop"] nav.tabs button[aria-selected="true"]{background:var(--pop-sun);color:var(--ol);border-color:var(--ol);box-shadow:var(--sh-s)}
-:root[data-look="pop"] nav.tabs .badge{border:2px solid var(--ol);background:var(--him);font-family:var(--f-num);font-weight:700}
+:root:is([data-look="pop"],[data-look="sea"]) nav.tabs{background:var(--surface);border-top:var(--bw) solid var(--ol)}
+:root:is([data-look="pop"],[data-look="sea"]) nav.tabs button{color:var(--ink);font-weight:800;border:var(--bw) solid transparent;border-radius:16px}
+:root:is([data-look="pop"],[data-look="sea"]) nav.tabs button[aria-selected="true"]{background:var(--pop-sun);color:var(--ol);border-color:var(--ol);box-shadow:var(--sh-s)}
+:root:is([data-look="pop"],[data-look="sea"]) nav.tabs .badge{border:2px solid var(--ol);background:var(--him);font-family:var(--f-num);font-weight:700}
 /* シート・トースト */
-:root[data-look="pop"] .sheet-bg{background:rgba(11,33,71,.45)}
-:root[data-look="pop"] .sheet{border:var(--bw) solid var(--ol);border-bottom:0;border-radius:28px 28px 0 0}
-:root[data-look="pop"] .sheet h2{font-family:var(--f-head)}
-:root[data-look="pop"] .toast{background:var(--ol);color:#fff;border:var(--bw) solid #fff;border-radius:999px;font-weight:700;box-shadow:0 4px 0 rgba(15,35,80,.35)}
-:root[data-look="pop"] .photos .ph img{border:var(--bw) solid var(--ol);border-radius:14px}
-:root[data-look="pop"] .steps b{border:2px solid var(--ol);background:var(--pop-sun);color:var(--ol);font-family:var(--f-num)}
-:root[data-look="pop"] .empty h3{font-size:18px}
-@media (prefers-reduced-motion:reduce){:root[data-look="pop"] .btn{transition:none}}
+:root:is([data-look="pop"],[data-look="sea"]) .sheet-bg{background:rgba(11,33,71,.45)}
+:root:is([data-look="pop"],[data-look="sea"]) .sheet{border:var(--bw) solid var(--ol);border-bottom:0;border-radius:28px 28px 0 0}
+:root:is([data-look="pop"],[data-look="sea"]) .sheet h2{font-family:var(--f-head)}
+:root:is([data-look="pop"],[data-look="sea"]) .toast{background:var(--ol);color:#fff;border:var(--bw) solid #fff;border-radius:999px;font-weight:700;box-shadow:0 4px 0 rgba(15,35,80,.35)}
+:root:is([data-look="pop"],[data-look="sea"]) .photos .ph img{border:var(--bw) solid var(--ol);border-radius:14px}
+:root:is([data-look="pop"],[data-look="sea"]) .steps b{border:2px solid var(--ol);background:var(--pop-sun);color:var(--ol);font-family:var(--f-num)}
+:root:is([data-look="pop"],[data-look="sea"]) .empty h3{font-size:18px}
+@media (prefers-reduced-motion:reduce){:root:is([data-look="pop"],[data-look="sea"]) .btn{transition:none}}
+
+/* ===================== 海の中(カートゥーン風)デザイン ===================== */
+:root[data-look="sea"]{
+  --bg:#1C9FDC; --surface:#FFFDF0; --paper:#FFF7D1; --ink:#3B2410; --muted:#7A5A38; --line:#3B2410;
+  --accent:#1C7ED6; --accent-ink:#FFFFFF; --accent-soft:#D4F1FF;
+  --me:#1C7ED6; --him:#F2559A;
+  --c-food:#4CB944; --c-daily:#1FA6E0; --c-fun:#FF8A3D; --c-me:#1C7ED6; --c-him:#F2559A; --c-skip:#B9A587;
+  --warn:#D9480F; --warn-soft:#FFE8D6;
+  --ol:#3B2410; --pop-sun:#FFE23D; --pop-mint:#8BE36B; --pop-sky:#9FE3FF; --pop-lav:#FF9EC4;
+  --f-body:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN",system-ui,sans-serif;
+  --f-head:"Reggae One","Mochiy Pop One","M PLUS Rounded 1c",system-ui,sans-serif;
+  --f-num:"Reggae One","Fredoka",ui-rounded,system-ui,sans-serif;
+  --bw:3px; --sh:5px 5px 0 var(--ol); --sh-s:3px 3px 0 var(--ol);
+  color-scheme:light;
+}
+:root[data-look="sea"] body{
+  background-color:#0E6FB0;
+  background-image:
+    radial-gradient(circle at 20px 24px, transparent 0 8px, rgba(255,255,255,.85) 9px 11px, transparent 12px),
+    radial-gradient(circle at 26px 18px, rgba(255,255,255,.9) 0 2px, transparent 3px),
+    radial-gradient(circle at 120px 90px, transparent 0 5px, rgba(255,255,255,.7) 6px 8px, transparent 9px),
+    radial-gradient(circle at 170px 200px, transparent 0 13px, rgba(255,255,255,.65) 14px 16px, transparent 17px),
+    radial-gradient(circle at 176px 192px, rgba(255,255,255,.85) 0 3px, transparent 4px),
+    radial-gradient(circle at 70px 160px, rgba(255,255,255,.55) 0 3px, transparent 4px),
+    repeating-linear-gradient(105deg, rgba(255,255,255,.10) 0 40px, transparent 40px 110px),
+    linear-gradient(180deg, #5FD3F5 0%, #1C9FDC 260px, #1279BE 70vh, #0B5C9A 100%);
+  background-size:230px 230px,230px 230px,230px 230px,230px 230px,230px 230px,230px 230px,100% 100%,100% 100%;
+  background-attachment:fixed; font-weight:500}
+:root[data-look="sea"] body::before,:root[data-look="sea"] body::after{content:"";position:fixed;bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:0;pointer-events:none;background-repeat:no-repeat;background-size:contain}
+:root[data-look="sea"] body::before{left:-14px;width:96px;height:176px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='220' viewBox='0 0 120 220'%3E%3Cg stroke='%233B2410' stroke-width='4' stroke-linejoin='round'%3E%3Cpath d='M30 220 C10 180 50 160 28 120 C10 90 44 70 30 30 C46 60 30 90 48 120 C66 155 34 175 52 220Z' fill='%2357C84D'/%3E%3Cpath d='M70 220 C60 195 92 180 80 150 C70 126 96 112 90 84 C106 110 92 130 102 152 C112 178 88 196 94 220Z' fill='%2342A83A'/%3E%3C/g%3E%3C/svg%3E")}
+:root[data-look="sea"] body::after{right:-10px;width:80px;height:110px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='150' viewBox='0 0 110 150'%3E%3Cpath d='M52 150 L50 104 C34 96 22 80 24 58 C26 46 38 46 38 58 C38 72 44 84 50 88 L52 40 C52 28 64 28 64 40 L64 80 C72 74 78 62 78 50 C78 38 92 40 90 54 C88 76 76 92 64 100 L66 150Z' fill='%23FF7FA8' stroke='%233B2410' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E")}
+:root[data-look="sea"] .wrap{position:relative;z-index:1}
+/* タイトル:1文字ずつ傾けたロゴ */
+:root[data-look="sea"] header.top h1{font-family:var(--f-head);font-size:24px;white-space:nowrap;color:var(--pop-sun);-webkit-text-stroke:6px var(--ol);paint-order:stroke fill;
+  text-shadow:3px 4px 0 var(--ol);transform:none;letter-spacing:0}
+:root[data-look="sea"] header.top h1::after{display:none}
+:root[data-look="sea"] .logo span{display:inline-block}
+:root[data-look="sea"] .logo span:nth-child(odd){transform:rotate(-6deg) translateY(1px)}
+:root[data-look="sea"] .logo span:nth-child(even){transform:rotate(5deg) translateY(-2px)}
+:root[data-look="sea"] .logo span:nth-child(3n){color:#FFFFFF}
+:root[data-look="sea"] .logo span:nth-child(4n){color:#FF9EC4}
+:root[data-look="sea"] .sync{background:var(--surface)}
+/* 海の上に直接のる文字は白フチ */
+:root[data-look="sea"] .sec-h h2{color:#fff;-webkit-text-stroke:5px var(--ol);paint-order:stroke fill;text-shadow:2px 3px 0 var(--ol);font-size:19px}
+:root[data-look="sea"] .sec-h h2::before{background:radial-gradient(circle at 35% 35%, #fff 0 25%, var(--pop-sky) 26%);-webkit-text-stroke:0}
+:root[data-look="sea"] .sec-h > .small,:root[data-look="sea"] .sec-h > span,:root[data-look="sea"] #bp-n,:root[data-look="sea"] section.view > p.small{color:#fff;font-weight:800;text-shadow:0 1px 0 var(--ol),1px 0 0 var(--ol),0 -1px 0 var(--ol),-1px 0 0 var(--ol)}
+:root[data-look="sea"] .card .sec-h h2{color:var(--ink);-webkit-text-stroke:0;text-shadow:none}
+:root[data-look="sea"] .card .sec-h > .small,:root[data-look="sea"] .card .sec-h > span{color:var(--muted);text-shadow:none}
+:root[data-look="sea"] .monthnav h2{color:var(--pop-sun);-webkit-text-stroke:6px var(--ol);font-size:24px}
+/* ボタン:黄色+茶色フチ */
+:root[data-look="sea"] .btn.primary{background:var(--pop-sun);color:var(--ol);border-color:var(--ol)}
+:root[data-look="sea"] #btn-photo{background:var(--pop-sun);color:var(--ol)}
+:root[data-look="sea"] #btn-photo:disabled{background:#FFF1A8;color:var(--ol)}
+:root[data-look="sea"] .bhead .bgo{background:var(--pop-sun);color:var(--ol)}
+:root[data-look="sea"] .seg button[aria-pressed="true"].me{background:var(--me);color:#fff}
+:root[data-look="sea"] .seg button[aria-pressed="true"].him{background:var(--him);color:#fff}
+:root[data-look="sea"] .card,:root[data-look="sea"] .batch,:root[data-look="sea"] .day,:root[data-look="sea"] .cal,:root[data-look="sea"] .msg{border-radius:26px}
+:root[data-look="sea"] .batch{background:linear-gradient(180deg,#FFF1A8,var(--surface) 96px)}
+:root[data-look="sea"] .slip{background:#fff;border-radius:20px}
+:root[data-look="sea"] .bigline .val{font-size:46px;letter-spacing:.02em;background:linear-gradient(transparent 60%, var(--pop-sun) 60% 92%, transparent 92%)}
+:root[data-look="sea"] .split2 .v,:root[data-look="sea"] .slip .amt,:root[data-look="sea"] .entry .am,:root[data-look="sea"] .bhead .bn{letter-spacing:.03em;font-weight:400}
+:root[data-look="sea"] .senttag{background:var(--pop-mint)}
+:root[data-look="sea"] .camtag{background:var(--pop-sun)}
+:root[data-look="sea"] .check{background:#E3F7FF}
+:root[data-look="sea"] .cal .cd.has{background:#FFF6C2}
+:root[data-look="sea"] .cal .cd .dots i{background:var(--pop-mint)}
+:root[data-look="sea"] .day-h{background:#FFF1A8}
+/* 下のタブ:砂浜 */
+:root[data-look="sea"] nav.tabs{background:#F6DC93 radial-gradient(circle at 6px 6px, rgba(59,36,16,.22) 0 1.5px, transparent 2px) 0 0/18px 14px;border-top:var(--bw) solid var(--ol)}
+:root[data-look="sea"] nav.tabs button{color:var(--ol)}
+:root[data-look="sea"] nav.tabs button[aria-selected="true"]{background:#fff;color:var(--ol)}
+:root[data-look="sea"] .toast{background:var(--ol);border-color:var(--pop-sun)}
+:root[data-look="sea"] .sheet-bg{background:rgba(6,40,70,.5)}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header class="top">
-    <h1>ふたりのレシート帳</h1>
+    <h1 class="logo" aria-label="ふたりのレシート帳"><span aria-hidden="true">ふ</span><span aria-hidden="true">た</span><span aria-hidden="true">り</span><span aria-hidden="true">の</span><span aria-hidden="true">レ</span><span aria-hidden="true">シ</span><span aria-hidden="true">ー</span><span aria-hidden="true">ト</span><span aria-hidden="true">帳</span></h1>
     <div class="sync" id="sync"><span class="dot" id="syncdot"></span><span id="synctext">接続中…</span></div>
   </header>
 
@@ -483,7 +556,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
   <section class="view" id="v-settings" hidden>
     <div class="card" style="display:flex;flex-direction:column;gap:10px">
       <h2 style="font-size:16px">デザイン</h2>
-      <div class="seg" id="look-seg" style="align-self:flex-start"><button class="me" data-look="pop" aria-pressed="true">ポップ</button><button class="me" data-look="simple" aria-pressed="false">シンプル</button></div>
+      <div class="seg" id="look-seg" style="align-self:flex-start"><button class="me" data-look="sea" aria-pressed="true">海の中</button><button class="me" data-look="pop" aria-pressed="false">ポップ</button><button class="me" data-look="simple" aria-pressed="false">シンプル</button></div>
     </div>
     <div class="card" id="share-card" style="display:flex;flex-direction:column;gap:10px">
       <h2 style="font-size:16px">ふたりで共有</h2>
