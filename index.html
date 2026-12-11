@@ -183,6 +183,15 @@ table.brk tr:last-child td{border-bottom:0}
 .check{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--bg);font-size:14px;flex-wrap:wrap}
 .check.bad{background:var(--warn-soft);color:var(--warn)}
 .check.dup{align-items:flex-start;line-height:1.6}
+.picks{padding:4px 0;display:flex;flex-direction:column}
+.pick{display:flex;align-items:center;gap:10px;padding:10px 14px;border:0;background:none;text-align:left;width:100%;border-top:1px solid var(--line);font:inherit;color:inherit}
+.pick:first-child{border-top:0}
+.pick .bx{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid var(--line);display:grid;place-items:center;color:#fff;font-size:14px;line-height:1}
+.pick[aria-pressed="true"] .bx{background:var(--accent);border-color:var(--accent)}
+.pick[aria-pressed="false"] .pt{color:var(--muted)}
+.pick .pt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick .pa{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.senttag{font-size:11px;padding:1px 6px;border-radius:99px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
 .check.dup .btn{flex:none}
 .thumb{max-height:120px;border-radius:8px;border:1px solid var(--line)}
 .ledger{display:flex;flex-direction:column;gap:14px}
@@ -259,6 +268,8 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
       </div>
       <table class="brk" id="st-table"></table>
     </div>
+    <div class="sec-h" id="pick-h"><h2>精算するレシート</h2><div class="row" id="pick-quick" style="gap:6px"></div></div>
+    <div class="card picks" id="picks"></div>
     <div class="sec-h"><h2>LINEに送る文面</h2><span class="small muted">そのまま直せます</span></div>
     <div class="msg">
       <textarea id="msg" aria-label="LINEに送る文面"></textarea>
@@ -451,6 +462,7 @@ function boot(){
   try{ state.apiKey = localStorage.getItem(LS+"-key")||""; state.model = localStorage.getItem(LS+"-model")||"claude-opus-5-5"; }catch{ state.apiKey=""; state.model="claude-opus-5-5"; }
   try{ state.gkey = localStorage.getItem(LS+"-gkey")||""; state.provider = localStorage.getItem(LS+"-provider") || (state.apiKey ? "claude" : "gemini"); state.gmodel = localStorage.getItem(LS+"-gmodel")||""; }catch{ state.gkey=""; state.provider="gemini"; }
   updateCanImages(); state.nextPayer="me";
+  try{ state.unpick = new Set(JSON.parse(localStorage.getItem(LS+"-unpick")||"[]")); }catch{ state.unpick = new Set(); }
   try{ state.bookWho = localStorage.getItem(LS+"-bookwho") || "me"; state.bookMode = localStorage.getItem(LS+"-bookmode") || "cal"; }catch{ state.bookWho = "me"; state.bookMode = "cal"; }
   autoDelete();
   loadImgIds();
@@ -562,7 +574,7 @@ function slipHTML(r){
   const segs = CAT_ORDER.filter(c=>cats[c]>0).map(c=>`<i style="width:${(cats[c]/(t||1)*100).toFixed(1)}%;background:var(${CATS[c].cc})" title="${esc(catLabel(c))}"></i>`).join("");
   return `<button class="slip" data-edit="${esc(r.id)}">
     <span class="store">${esc(r.store||"(店名なし)")}</span><span class="amt">${yen(t)}</span>
-    <span class="meta"><span class="who ${r.payer==="him"?"him":"me"}">${esc(nm(r.payer==="him"?"him":"me"))}が払った</span><span class="num">${esc(md(r.date))}</span><span>${(r.items||[]).length}品</span>${state.imgIds.has(r.id)?`<span class="camtag">${CAM}写真</span>`:""}${r.sample?'<span>・サンプル</span>':""}${r.settledAt?'<span>・精算済み</span>':""}</span>
+    <span class="meta"><span class="who ${r.payer==="him"?"him":"me"}">${esc(nm(r.payer==="him"?"him":"me"))}が払った</span><span class="num">${esc(md(r.date))}</span><span>${(r.items||[]).length}品</span>${state.imgIds.has(r.id)?`<span class="camtag">${CAM}写真</span>`:""}${r.sample?'<span>・サンプル</span>':""}${r.settledAt?'<span>・精算済み</span>':""}${!r.settledAt&&r.sentAt?'<span class="senttag">送信済み</span>':""}</span>
     <span class="catbar">${segs}</span></button>`;
 }
 function render(){
@@ -595,10 +607,21 @@ function renderReceipts(list){
       <button class="btn" id="btn-demo">サンプルのレシートで試す</button>
     </div>`;
 }
-function renderSettle(list){
+function pickedList(list){ return list.length<2 ? list : list.filter(r=>!state.unpick.has(r.id)); }
+function saveUnpick(){ try{ localStorage.setItem(LS+"-unpick", JSON.stringify([...state.unpick])); }catch{} }
+function renderSettle(all){
+  const list = pickedList(all);
+  const sentN = all.filter(r=>r.sentAt).length;
+  $("#pick-h").hidden = $("#picks").hidden = all.length<2;
+  $("#picks").innerHTML = all.length<2 ? "" : [...all].sort((a,b)=>(a.date||"").localeCompare(b.date||"")||(a.createdAt||0)-(b.createdAt||0)).map(r=>{
+    const on = !state.unpick.has(r.id);
+    return `<button class="pick" data-pick="${esc(r.id)}" aria-pressed="${on}"><span class="bx">${on?"✓":""}</span><span class="pt">${esc(md(r.date))} ${esc(r.store||"(店名なし)")} <span class="small muted">${esc(nm(r.payer==="him"?"him":"me"))}</span></span>${r.sentAt?'<span class="senttag">送信済み</span>':""}<span class="pa">${yen(rTotal(r))}</span></button>`;
+  }).join("");
+  $("#pick-quick").innerHTML = all.length<2 ? "" : (sentN && sentN<all.length ? `<button class="btn" data-pickq="sent">送ったぶんだけ</button>` : "") + `<button class="btn" data-pickq="all">全部</button>`;
   const c = compute(list);
   const dates = list.map(r=>r.date).filter(Boolean).sort();
-  $("#st-range").textContent = list.length ? `未精算 ${list.length}枚` + (dates.length ? `(${md(dates[0])}〜${md(dates[dates.length-1])})` : "") : "未精算のレシートはありません";
+  $("#st-range").textContent = !all.length ? "未精算のレシートはありません" : !list.length ? `未精算 ${all.length}枚(精算するレシートが選ばれていません)`
+    : (list.length<all.length ? `未精算 ${all.length}枚のうち ${list.length}枚` : `未精算 ${list.length}枚`) + (dates.length ? `(${md(dates[0])}〜${md(dates[dates.length-1])})` : "");
   const n = c.net;
   $("#st-dir").textContent = n>0 ? `${nm("him")} → ${nm("me")}` : n<0 ? `${nm("me")} → ${nm("him")}` : "精算なし";
   $("#st-dir").style.color = n>0 ? "var(--him)" : n<0 ? "var(--me)" : "var(--muted)";
@@ -1077,6 +1100,9 @@ document.addEventListener("click", async e => {
   if(t.dataset.dismiss){ state.pendings = state.pendings.filter(p=>p.id!==t.dataset.dismiss); render(); return; }
   if(t.dataset.edit){ const r = state.receipts.find(x=>x.id===t.dataset.edit); if(r) openEditor(r); return; }
   if(t.id==="m-prev"||t.id==="m-next"){ const [y,m]=state.month.split("-").map(Number); const d=new Date(y, m-1+(t.id==="m-next"?1:-1), 1); state.month = d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); renderBook(); return; }
+  if(t.dataset.pick){ const id = t.dataset.pick; state.unpick.has(id) ? state.unpick.delete(id) : state.unpick.add(id); saveUnpick(); render(); return; }
+  if(t.dataset.pickq){ const all = curUnsettled(); state.unpick = new Set(t.dataset.pickq==="sent" ? all.filter(r=>!r.sentAt).map(r=>r.id) : []); saveUnpick(); render(); return; }
+  if(t.id==="btn-copy" || t.id==="btn-line"){ markSent(); }
   if(t.id==="btn-copy"){ copy($("#msg").value, "コピーしました。LINEに貼り付けてください"); return; }
   if(t.id==="btn-settle"){ await doSettle(); return; }
   if(t.id==="sc-no"){ $("#settle-confirm").hidden=true; return; }
@@ -1161,12 +1187,19 @@ async function commitEditor(){
   try{ await saveReceipt(r); await storePhotos(r.id); if(memChanged) await saveMemory(); closeEditor(); toast("保存しました"); }
   catch(err){ toast(err?.code==="permission_denied" ? "保存する権限がありません。編集できる権限で共有してもらってください" : "保存できませんでした"); }
 }
+function markSent(){   // 送った(コピーした)レシートに「送信済み」の印をつける
+  const at = Date.now();
+  for(const r of pickedList(curUnsettled())) if(!r.sentAt){ r.sentAt = at; }
+  lsSave(); setTimeout(render, 50);
+}
 async function doSettle(){
-  const list = curUnsettled(); if(!list.length) return;
+  const list = pickedList(curUnsettled()); if(!list.length) return;
   const c = compute(list); const at = Date.now(); const sid = uid();
   try{
     await saveSettlement({id:sid, createdAt:at, count:list.length, amount:c.net, dirLabel: c.net>0?`${nm("him")}→${nm("me")}`:c.net<0?`${nm("me")}→${nm("him")}`:"", message:$("#msg").value});
     for(const r of list){ await saveReceipt({...r, settledAt:at, settlementId:sid}); }
+    state.unpick = new Set();   // 次の精算は、残っている分を全部選んだ状態から
+    saveUnpick();
     $("#settle-confirm").hidden = true; toast("精算済みにしました。戻すときはレシートを開いて「未精算に戻す」"); render();
   }catch{ toast("保存できませんでした"); }
 }
