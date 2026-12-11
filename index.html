@@ -353,11 +353,21 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
 
   <!-- Settings -->
   <section class="view" id="v-settings" hidden>
+    <div class="card" style="display:flex;flex-direction:column;gap:10px">
+      <h2 style="font-size:16px">このスマホを使う人</h2>
+      <div class="seg" id="owner-seg" style="align-self:flex-start"><button class="me" data-owner="me" aria-pressed="true"></button><button class="him" data-owner="him" aria-pressed="false"></button></div>
+      <p class="small muted" style="margin:0">LINEの文面の「送金お願いします/送金します」や、最初に選ばれる「払った人」がこの人に合わせて変わります。</p>
+    </div>
+    <div class="card" style="display:flex;flex-direction:column;gap:10px">
+      <h2 style="font-size:16px">相手のスマホに設定を渡す</h2>
+      <p class="small muted" style="margin:0">呼び名・負担の割合・品名リストを、相手のスマホに同じにします。下のボタンで出したファイルをLINEで送り、相手のスマホでこのアプリを開いて「設定 → バックアップから戻す」でそのファイルを選んでもらってください。レシートやAPIキーは入りません。</p>
+      <div class="row wrapr"><button class="btn" id="share-settings">設定と品名リストを渡す</button></div>
+    </div>
     <div class="card" style="display:flex;flex-direction:column;gap:12px">
       <h2 style="font-size:16px">ふたりの呼び名</h2>
       <div class="grid2">
-        <div class="field"><label for="n-me">わたし(精算する人)</label><input class="inp" id="n-me"></div>
-        <div class="field"><label for="n-him">相手</label><input class="inp" id="n-him"></div>
+        <div class="field"><label for="n-me">彼女側(食費を少なく持つ人)</label><input class="inp" id="n-me"></div>
+        <div class="field"><label for="n-him">彼側</label><input class="inp" id="n-him"></div>
       </div>
     </div>
     <div class="card">
@@ -478,8 +488,9 @@ function boot(){
   lsLoad(); state.mode="local"; state.isOwner=true;
   try{ state.apiKey = localStorage.getItem(LS+"-key")||""; state.model = localStorage.getItem(LS+"-model")||"claude-opus-5-5"; }catch{ state.apiKey=""; state.model="claude-opus-5-5"; }
   try{ state.gkey = localStorage.getItem(LS+"-gkey")||""; state.provider = localStorage.getItem(LS+"-provider") || (state.apiKey ? "claude" : "gemini"); state.gmodel = localStorage.getItem(LS+"-gmodel")||""; }catch{ state.gkey=""; state.provider="gemini"; }
-  updateCanImages(); state.nextPayer="me";
-  try{ state.bookWho = localStorage.getItem(LS+"-bookwho") || "me"; state.bookMode = localStorage.getItem(LS+"-bookmode") || "cal"; }catch{ state.bookWho = "me"; state.bookMode = "cal"; }
+  try{ state.owner = localStorage.getItem(LS+"-owner")==="him" ? "him" : "me"; }catch{ state.owner = "me"; }
+  updateCanImages(); state.nextPayer = state.owner;
+  try{ state.bookWho = localStorage.getItem(LS+"-bookwho") || state.owner; state.bookMode = localStorage.getItem(LS+"-bookmode") || "cal"; }catch{ state.bookWho = "me"; state.bookMode = "cal"; }
   autoDelete(); ensureBatches();
   for(const r of state.receipts) if(!r.settledAt && (r.items||[]).some(it=>isBag(it.name))){   // 未精算のレシートにもレジ袋のルールを当てる
     const before = JSON.stringify(r.items.map(it=>it.cat));
@@ -720,6 +731,8 @@ function renderSettle(all){
   $("#hist").innerHTML = hist.length ? `<table class="brk">${hist.map(h=>`<tr><td>${esc(new Date(h.createdAt).toLocaleDateString("ja-JP"))} <span class="small muted">${h.count}枚</span></td><td class="r">${esc(h.dirLabel||"")} ${yen(Math.abs(h.amount||0))}</td></tr>`).join("")}</table>` : `<p class="small muted" style="margin:0">まだありません</p>`;
 }
 function buildMessage(list, c){
+  const author = state.owner || "me", other = author==="me" ? "him" : "me";
+  const net = author==="me" ? c.net : -c.net;   // この人が受け取る額(マイナスなら払う額)
   const rs = [...list].sort((a,b)=>(a.date||"").localeCompare(b.date||"") || (a.createdAt||0)-(b.createdAt||0));
   const blocks = [], terms = [];
   for(const r of rs){
@@ -732,12 +745,12 @@ function buildMessage(list, c){
     } else {
       blocks.push([`${head}総額${yen(total)}`, ...lines.map(l=>`○内${catLabel(l.cat)}${yen(l.total)} ${who}計上分${yen(l.part)}`)].join("\n"));
     }
-    for(const l of lines) terms.push((r.payer==="him" ? "-" : "+") + yen(l.part));
+    for(const l of lines) terms.push((r.payer===author ? "+" : "-") + yen(l.part));
   }
   if(!blocks.length) return "";
   const expr = terms.join("").replace(/^\+/,"");
-  const sum = terms.length>1 ? `${expr}=${c.net<0?"-":""}${yen(Math.abs(c.net))}` : expr;
-  const tail = c.net>0 ? "上記金額送金お願いします。" : c.net<0 ? `上記金額を${nm("him")}に送金します。` : "今回は精算なしです。";
+  const sum = terms.length>1 ? `${expr}=${net<0?"-":""}${yen(Math.abs(net))}` : expr;
+  const tail = net>0 ? "上記金額送金お願いします。" : net<0 ? `上記金額を${nm(other)}に送金します。` : "今回は精算なしです。";
   const body = blocks.join("\n\n") + "\n\n" + sum + "\n\n" + tail;
   const dogs = "🐶".repeat(10);   // 純哉が払うときだけ、最初と最後に犬を並べる
   return c.net>0 ? `${dogs}\n\n${body}\n\n${dogs}` : body;
@@ -884,6 +897,7 @@ function renderBook(){
   if(who!=="all") renderPerson(who);
 }
 function renderSettings(){
+  for(const b of document.querySelectorAll("[data-owner]")){ b.textContent = nm(b.dataset.owner); b.setAttribute("aria-pressed", String(b.dataset.owner===(state.owner||"me"))); }
   if(document.activeElement?.id!=="n-me") $("#n-me").value = state.settings.names.me;
   if(document.activeElement?.id!=="n-him") $("#n-him").value = state.settings.names.him;
   $("#share-title").textContent = `${nm("him")}の負担割合`;
@@ -1191,7 +1205,7 @@ document.addEventListener("click", async e => {
   const t = e.target.closest("button,a"); if(!t) return;
   if(t.matches("nav.tabs button")){ state.view = t.dataset.v; render(); scrollTo(0,0); return; }
   if(t.id==="btn-photo"){ $("#file").click(); return; }
-  if(t.id==="btn-manual"){ openEditor({id:uid(), store:"", date:today(), total:null, payer:state.isOwner?"me":"him", items:[{name:"",price:0,cat:"food"}], createdAt:Date.now(), isNew:true}); return; }
+  if(t.id==="btn-manual"){ openEditor({id:uid(), store:"", date:today(), total:null, payer:state.owner||"me", items:[{name:"",price:0,cat:"food"}], createdAt:Date.now(), isNew:true}); return; }
   if(t.id==="btn-demo"){ await saveReceipt(demoReceipt()); toast("サンプルを追加しました。タップで中身を見られます"); return; }
   if(t.dataset.dismiss){ state.pendings = state.pendings.filter(p=>p.id!==t.dataset.dismiss); render(); return; }
   if(t.dataset.edit){ const r = state.receipts.find(x=>x.id===t.dataset.edit); if(r) openEditor(r); return; }
@@ -1202,7 +1216,7 @@ document.addEventListener("click", async e => {
   if(t.id==="bs-settle"){ if(t.dataset.sure){ closeEditor(); await doSettle(); } else { t.dataset.sure="1"; t.textContent="もう一度押すと精算済みにします"; } return; }
   if(t.dataset.selb){ state.selBatch = t.dataset.selb; render(); return; }
   if(t.dataset.addb){ setAddTo(t.dataset.addb); scrollTo({top:0,behavior:"smooth"}); if(state.canImages) $("#file").click(); else toast("写真の読み取りは設定でAPIキーを入れると使えます"); return; }
-  if(t.dataset.addm){ openEditor({id:uid(), store:"", date:today(), total:null, payer:state.isOwner?"me":"him", items:[{name:"",price:0,cat:"food"}], createdAt:Date.now(), batch:t.dataset.addm, isNew:true}); return; }
+  if(t.dataset.addm){ openEditor({id:uid(), store:"", date:today(), total:null, payer:state.owner||"me", items:[{name:"",price:0,cat:"food"}], createdAt:Date.now(), batch:t.dataset.addm, isNew:true}); return; }
   if(t.id==="addto-cancel"){ setAddTo(null); return; }
   if(t.id==="btn-copy" || t.id==="btn-line"){ markSent(); }
   if(t.id==="btn-copy"){ copy($("#msg").value, "コピーしました。LINEに貼り付けてください"); return; }
@@ -1224,6 +1238,8 @@ document.addEventListener("click", async e => {
   if(t.id==="parts-go"){ const g=[...state.parts]; state.parts=[]; state.longMode=false; renderParts(); readOne(g); return; }
   if(t.dataset.np){ state.nextPayer = t.dataset.np; renderReceipts(curUnsettled()); return; }
   if(t.id==="bk-export"){ downloadFile(`レシート帳バックアップ_${today()}.json`, new Blob([JSON.stringify({receipts:state.receipts,settlements:state.settlements,settings:state.settings,memory:state.memory,ledger:state.ledger||[],sigs:state.sigs||[]},null,1)],{type:"application/json"})); return; }
+  if(t.dataset.owner){ state.owner = t.dataset.owner; state.nextPayer = state.owner; try{ localStorage.setItem(LS+"-owner", state.owner); }catch{} render(); toast(`このスマホは${nm(state.owner)}用になりました`); return; }
+  if(t.id==="share-settings"){ await shareSettings(); return; }
   if(t.id==="bk-import"){ $("#import-file").click(); return; }
   if(t.id==="mem-clear"){ if(t.dataset.sure){ state.memory = {}; await saveMemory().catch(()=>{}); render(); toast("リストを消しました"); } else { t.dataset.sure="1"; t.textContent="もう一度押すと全部消します"; } return; }
   if(t.id==="mem-add"){ const w=$("#mem-word").value.trim(); if(!w){ $("#mem-word").focus(); return; } state.memory[w.slice(0,30)] = $("#mem-cat").value; $("#mem-word").value=""; await saveMemory().catch(()=>{}); renderSettings(); toast(`「${w}」を追加しました`); return; }
@@ -1346,9 +1362,20 @@ function downloadFile(name, blob){
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click();
   setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
+async function shareSettings(){
+  const data = {kind:"settings", settings:state.settings, memory:state.memory, at:Date.now()};
+  const file = new File([JSON.stringify(data)], `レシート帳の設定_${today()}.json`, {type:"application/json"});
+  try{ if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:"レシート帳の設定"}); return; } }catch(e){ if(e?.name==="AbortError") return; }
+  downloadFile(file.name, file); toast("ファイルを保存しました。LINEで相手に送ってください");
+}
 async function importBackup(f){
   try{
     const j = JSON.parse(await f.text());
+    if(j.kind==="settings"){
+      if(j.settings) state.settings = j.settings;
+      if(j.memory) state.memory = {...state.memory, ...j.memory};
+      lsSave(); render(); toast(`設定と品名リスト(${Object.keys(j.memory||{}).length}品)を読み込みました`); return;
+    }
     if(!Array.isArray(j.receipts)) throw 0;
     const have = new Set(state.receipts.map(r=>r.id));
     const add = j.receipts.filter(r=>r && r.id && !have.has(r.id));
