@@ -171,6 +171,15 @@ table.brk tr:last-child td{border-bottom:0}
 .check{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--bg);font-size:14px;flex-wrap:wrap}
 .check.bad{background:var(--warn-soft);color:var(--warn)}
 .thumb{max-height:120px;border-radius:8px;border:1px solid var(--line)}
+.ledger{display:flex;flex-direction:column;gap:14px}
+.day{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.day-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--line);font-weight:700}
+.day-h .num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.entry{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 14px;border:0;border-bottom:1px dashed var(--line);background:none;text-align:left;width:100%}
+.entry:last-child{border-bottom:0}
+.entry .st{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.entry .am{font-family:var(--f-num);font-weight:600;font-variant-numeric:tabular-nums}
+.entry .bd{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}
 #parts-thumbs img{height:64px;width:auto;border-radius:6px;border:1px solid var(--line);object-fit:cover}
 .sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .sec-h h2{font-size:16px}
@@ -247,6 +256,21 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
       <h2 id="m-label" class="num"></h2>
       <button class="btn" id="m-next" aria-label="次の月">›</button>
     </div>
+    <div class="seg" id="bk-who" style="align-self:flex-start"><button class="me" data-bw="me" aria-pressed="true">わたし</button><button class="him" data-bw="him" aria-pressed="false">彼</button><button class="me" data-bw="all" aria-pressed="false">ふたり合計</button></div>
+    <div id="bk-person" style="display:flex;flex-direction:column;gap:16px">
+      <div class="card" style="display:flex;flex-direction:column;gap:14px">
+        <div class="bigline"><span class="lab" id="bp-lab"></span><span class="val" id="bp-total">¥0</span></div>
+        <div class="bars" id="bp-bars"></div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:10px">
+        <div class="sec-h"><h2 id="bp-copy-h">家計簿に写す</h2></div>
+        <p class="small muted" style="margin:0">日付・金額・摘要(お店)の一覧です。ほかの家計簿に貼るときに使えます。</p>
+        <div class="row wrapr"><button class="btn" id="bp-copy">一覧をコピー</button><button class="btn" id="bp-csv">CSVで保存</button></div>
+      </div>
+      <div class="sec-h"><h2>日ごとの記録</h2><span class="small muted" id="bp-n"></span></div>
+      <div id="bp-days" class="ledger"></div>
+    </div>
+    <div id="bk-all" style="display:flex;flex-direction:column;gap:16px">
     <div class="card" style="display:flex;flex-direction:column;gap:14px">
       <div class="bigline"><span class="lab">ふたりの生活費</span><span class="val" id="bk-total">¥0</span></div>
       <div class="bars" id="bk-bars"></div>
@@ -262,6 +286,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
     </div>
     <div class="sec-h"><h2>この月のレシート</h2><span class="small muted" id="bk-n"></span></div>
     <div id="bk-slips" class="slips"></div>
+    </div>
   </section>
 
   <!-- Settings -->
@@ -388,6 +413,7 @@ function boot(){
   try{ state.apiKey = localStorage.getItem(LS+"-key")||""; state.model = localStorage.getItem(LS+"-model")||"claude-opus-5-5"; }catch{ state.apiKey=""; state.model="claude-opus-5-5"; }
   try{ state.gkey = localStorage.getItem(LS+"-gkey")||""; state.provider = localStorage.getItem(LS+"-provider") || (state.apiKey ? "claude" : "gemini"); state.gmodel = localStorage.getItem(LS+"-gmodel")||""; }catch{ state.gkey=""; state.provider="gemini"; }
   updateCanImages(); state.nextPayer="me";
+  try{ state.bookWho = localStorage.getItem(LS+"-bookwho") || "me"; }catch{ state.bookWho = "me"; }
   autoDelete();
   setSync(false,"この端末に保存"); render();
 }
@@ -511,6 +537,65 @@ function buildMessage(list, c){
   const tail = c.net>0 ? "上記金額送金お願いします。" : c.net<0 ? `上記金額を${nm("him")}に送金します。` : "今回は精算なしです。";
   return blocks.join("\n\n") + "\n\n" + sum + "\n\n" + tail;
 }
+// one receipt -> what each person records in their own household book (matches the settlement lines)
+function personSplit(r){
+  const out = {me:{total:0,cats:{}}, him:{total:0,cats:{}}};
+  const add = (w,k,v) => { if(!v) return; out[w].cats[k] = (out[w].cats[k]||0) + v; out[w].total += v; };
+  const sums = {};
+  for(const it of r.items||[]){ if(hisShare(it.cat)===null) continue; sums[it.cat] = (sums[it.cat]||0) + (+it.price||0); }
+  for(const k of MSG_ORDER){
+    const sum = sums[k]; if(!sum) continue;
+    const s = hisShare(k);
+    const him = r.payer==="him" ? sum - rd(sum*(1-s)) : rd(sum*s);
+    add("him", k, him); add("me", k, sum - him);
+  }
+  return out;
+}
+const WD = "日月火水木金土";
+function dayLabel(d){ const [y,m,dd] = d.split("-").map(Number); return `${m}/${dd}(${WD[new Date(y,m-1,dd).getDay()]})`; }
+function personBook(who){
+  const list = monthList();
+  const entries = [];
+  for(const r of list){ const ps = personSplit(r)[who]; if(ps.total) entries.push({r, total:ps.total, cats:ps.cats}); }
+  entries.sort((a,b)=>(a.r.date||"").localeCompare(b.r.date||"") || (a.r.createdAt||0)-(b.r.createdAt||0));
+  return entries;
+}
+function renderPerson(who){
+  const entries = personBook(who);
+  const [y,m] = state.month.split("-");
+  $("#bp-lab").textContent = `${nm(who)}の家計簿(${+m}月)`;
+  const total = entries.reduce((a,e)=>a+e.total,0);
+  $("#bp-total").textContent = yen(total);
+  const cats = {}; for(const e of entries) for(const k in e.cats) cats[k] = (cats[k]||0) + e.cats[k];
+  const keys = MSG_ORDER.filter(k=>cats[k]);
+  const max = Math.max(1, ...keys.map(k=>cats[k]));
+  $("#bp-bars").innerHTML = keys.length ? keys.map(k=>`<div class="bar-row" style="--cc:var(${CATS[k].cc})"><span>${esc(catLabel(k))}</span><span class="track"><span class="fill" style="display:block;width:${(cats[k]/max*100).toFixed(1)}%"></span></span><span class="v">${yen(cats[k])}</span></div>`).join("") : `<p class="small muted" style="margin:0">この月の記録はまだありません</p>`;
+  $("#bp-n").textContent = entries.length ? `${entries.length}件` : "";
+  const days = {};
+  for(const e of entries){ const d = e.r.date||today(); (days[d] = days[d]||[]).push(e); }
+  $("#bp-days").innerHTML = Object.keys(days).sort().reverse().map(d => {
+    const es = days[d]; const sub = es.reduce((a,e)=>a+e.total,0);
+    return `<div class="day"><div class="day-h"><span>${esc(dayLabel(d))}</span><span class="num">${yen(sub)}</span></div>${es.map(e=>`
+      <button class="entry" data-edit="${esc(e.r.id)}"><span class="st">${esc(e.r.store||"(店名なし)")}</span><span class="am">${yen(e.total)}</span>
+      <span class="bd">${MSG_ORDER.filter(k=>e.cats[k]).map(k=>`<span class="cat" style="--cc:var(${CATS[k].cc})">${esc(catLabel(k))} ${yen(e.cats[k])}</span>`).join("")}</span></button>`).join("")}</div>`;
+  }).join("");
+}
+function personText(who){
+  const entries = personBook(who); const [y,m] = state.month.split("-");
+  const L = [`${y}年${+m}月 ${nm(who)}の家計簿`];
+  for(const e of entries) L.push(`${md(e.r.date)} ${yen(e.total)} ${e.r.store||"(店名なし)"}`);
+  L.push(`合計 ${yen(entries.reduce((a,e)=>a+e.total,0))}`);
+  return L.join("\n");
+}
+function personCSV(who){
+  const entries = personBook(who);
+  if(!entries.length){ toast("この月の記録がありません"); return; }
+  const q = v => `"${String(v??"").replace(/"/g,'""')}"`;
+  const keys = ["food","daily","fun", who];
+  const rows = [["日付","金額","摘要",...keys.map(k=>k===who?"個人":catLabel(k))].map(q).join(",")];
+  for(const e of entries) rows.push([e.r.date, e.total, e.r.store||"", ...keys.map(k=>e.cats[k]||0)].map(q).join(","));
+  downloadFile(`家計簿_${nm(who)}_${state.month}.csv`, new Blob(["\ufeff"+rows.join("\r\n")],{type:"text/csv"}));
+}
 function monthList(){ return state.receipts.filter(r=>ymOf(r.date)===state.month).sort((a,b)=>(b.date||"").localeCompare(a.date||"")); }
 function renderBook(){
   if(!state.month){ const ms = state.receipts.map(r=>ymOf(r.date)).filter(Boolean).sort(); state.month = ms.length ? ms[ms.length-1] : today().slice(0,7); }
@@ -528,6 +613,10 @@ function renderBook(){
   $("#bk-split").innerHTML = `<div><div class="k">${esc(nm("me"))}の負担</div><div class="v" style="color:var(--me)">${yen(total-himBurden)}</div></div><div><div class="k">${esc(nm("him"))}の負担</div><div class="v" style="color:var(--him)">${yen(himBurden)}</div></div>`;
   $("#bk-n").textContent = list.length ? `${list.length}枚・共有分 ${yen(shared)}` : "";
   $("#bk-slips").innerHTML = list.map(slipHTML).join("");
+  const who = state.bookWho || "me";
+  for(const b of document.querySelectorAll("[data-bw]")){ b.setAttribute("aria-pressed", String(b.dataset.bw===who)); if(b.dataset.bw!=="all") b.textContent = nm(b.dataset.bw); }
+  $("#bk-person").hidden = who==="all"; $("#bk-all").hidden = who!=="all";
+  if(who!=="all") renderPerson(who);
 }
 function renderSettings(){
   if(document.activeElement?.id!=="n-me") $("#n-me").value = state.settings.names.me;
@@ -784,6 +873,9 @@ document.addEventListener("click", async e => {
   if(t.id==="btn-settle"){ await doSettle(); return; }
   if(t.id==="sc-no"){ $("#settle-confirm").hidden=true; return; }
   if(t.id==="sc-yes"){ await doSettle(); return; }
+  if(t.dataset.bw){ state.bookWho = t.dataset.bw; try{ localStorage.setItem(LS+"-bookwho", state.bookWho); }catch{} renderBook(); return; }
+  if(t.id==="bp-copy"){ copy(personText(state.bookWho||"me"), "一覧をコピーしました"); return; }
+  if(t.id==="bp-csv"){ personCSV(state.bookWho||"me"); return; }
   if(t.id==="bk-copy"){ copy(monthSummary(), "月のまとめをコピーしました"); return; }
   if(t.id==="bk-csv"){ await saveCSV(); return; }
   if(t.dataset.long!=null){ state.longMode = t.dataset.long==="1"; if(!state.longMode) state.parts=[]; renderParts(); return; }
