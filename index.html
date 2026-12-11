@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#17645A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>ふたりのレシート帳</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="レシート帳">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Maru+Gothic:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
 <style>
@@ -1215,6 +1218,8 @@ function demoReceipt(){
 }
 
 boot();
+if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")) navigator.serviceWorker.register("sw.js").catch(()=>{});
+addEventListener("offline", () => toast("オフラインです。記録を見るのはできます。読み取りはネットが戻ってから"));
 })();
 </script>
 </body>
