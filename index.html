@@ -1237,7 +1237,7 @@ document.addEventListener("click", async e => {
   if(t.id==="parts-cancel"){ state.parts=[]; renderParts(); return; }
   if(t.id==="parts-go"){ const g=[...state.parts]; state.parts=[]; state.longMode=false; renderParts(); readOne(g); return; }
   if(t.dataset.np){ state.nextPayer = t.dataset.np; renderReceipts(curUnsettled()); return; }
-  if(t.id==="bk-export"){ downloadFile(`レシート帳バックアップ_${today()}.json`, new Blob([JSON.stringify({receipts:state.receipts,settlements:state.settlements,settings:state.settings,memory:state.memory,ledger:state.ledger||[],sigs:state.sigs||[]},null,1)],{type:"application/json"})); return; }
+  if(t.id==="bk-export"){ downloadFile(`レシート帳バックアップ_${today()}.json`, new Blob([JSON.stringify({receipts:state.receipts,settlements:state.settlements,settings:state.settings,memory:state.memory,ledger:state.ledger||[],sigs:state.sigs||[],batches:state.batches||{}},null,1)],{type:"application/json"})); return; }
   if(t.dataset.owner){ state.owner = t.dataset.owner; state.nextPayer = state.owner; try{ localStorage.setItem(LS+"-owner", state.owner); }catch{} render(); toast(`このスマホは${nm(state.owner)}用になりました`); return; }
   if(t.id==="share-settings"){ await shareSettings(); return; }
   if(t.id==="bk-import"){ $("#import-file").click(); return; }
@@ -1383,6 +1383,7 @@ async function importBackup(f){
     const hs = new Set(state.settlements.map(x=>x.id)); state.settlements.push(...(j.settlements||[]).filter(x=>x && x.id && !hs.has(x.id)));
     if(j.settings) state.settings = j.settings; if(j.memory) state.memory = {...j.memory, ...state.memory};
     const hl = new Set((state.ledger||[]).map(x=>x.id)); state.ledger = [...(state.ledger||[]), ...(j.ledger||[]).filter(x=>x && x.id && !hl.has(x.id))];
+    for(const [k,v] of Object.entries(j.batches||{})) if(!state.batches[k]) state.batches[k] = v;
     const hsg = new Set((state.sigs||[]).map(x=>x.id)); state.sigs = [...(state.sigs||[]), ...(j.sigs||[]).filter(x=>x && x.id && !hsg.has(x.id))];
     lsSave(); render(); toast(`${add.length}枚のレシートを戻しました`);
   }catch{ toast("このファイルは読み込めませんでした"); }
