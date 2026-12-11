@@ -181,6 +181,19 @@ table.brk tr:last-child td{border-bottom:0}
 .check.bad{background:var(--warn-soft);color:var(--warn)}
 .thumb{max-height:120px;border-radius:8px;border:1px solid var(--line)}
 .ledger{display:flex;flex-direction:column;gap:14px}
+.cal{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.cal .wd{text-align:center;font-size:11px;color:var(--muted);padding-block:2px 4px}
+.cal .wd.sun,.cal .cd.sun .dn{color:var(--him)} .cal .wd.sat,.cal .cd.sat .dn{color:var(--me)}
+.cal .cd{border:1px solid transparent;background:none;border-radius:8px;min-height:52px;padding:4px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
+.cal .cd .dn{font-size:13px;font-family:var(--f-num)}
+.cal .cd .ds{font-size:10px;font-family:var(--f-num);font-variant-numeric:tabular-nums;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;max-width:100%}
+.cal .cd .dots{display:flex;gap:3px;height:6px}
+.cal .cd .dots i{width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.cal .cd .dots i.p{background:var(--warn)}
+.cal .cd.has{background:var(--accent-soft)}
+.cal .cd.today .dn{font-weight:700;text-decoration:underline}
+.cal .cd[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.cal .cd:disabled{visibility:hidden}
 .day{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .day-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--line);font-weight:700}
 .day-h .num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
@@ -282,7 +295,9 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
         <p class="small muted" style="margin:0">日付・金額・摘要(お店)の一覧です。ほかの家計簿に貼るときに使えます。</p>
         <div class="row wrapr"><button class="btn" id="bp-copy">一覧をコピー</button><button class="btn" id="bp-csv">CSVで保存</button></div>
       </div>
-      <div class="sec-h"><h2>日ごとの記録</h2><span class="small muted" id="bp-n"></span></div>
+      <div class="sec-h"><h2>日ごとの記録</h2><div class="seg" id="bp-mode"><button class="me" data-bm="cal" aria-pressed="true">カレンダー</button><button class="me" data-bm="list" aria-pressed="false">一覧</button></div></div>
+      <div id="bp-cal" class="cal"></div>
+      <p class="small muted" id="bp-n" style="margin:0"></p>
       <div id="bp-days" class="ledger"></div>
     </div>
     <div id="bk-all" style="display:flex;flex-direction:column;gap:16px">
@@ -431,7 +446,7 @@ function boot(){
   try{ state.apiKey = localStorage.getItem(LS+"-key")||""; state.model = localStorage.getItem(LS+"-model")||"claude-opus-5-5"; }catch{ state.apiKey=""; state.model="claude-opus-5-5"; }
   try{ state.gkey = localStorage.getItem(LS+"-gkey")||""; state.provider = localStorage.getItem(LS+"-provider") || (state.apiKey ? "claude" : "gemini"); state.gmodel = localStorage.getItem(LS+"-gmodel")||""; }catch{ state.gkey=""; state.provider="gemini"; }
   updateCanImages(); state.nextPayer="me";
-  try{ state.bookWho = localStorage.getItem(LS+"-bookwho") || "me"; }catch{ state.bookWho = "me"; }
+  try{ state.bookWho = localStorage.getItem(LS+"-bookwho") || "me"; state.bookMode = localStorage.getItem(LS+"-bookmode") || "cal"; }catch{ state.bookWho = "me"; state.bookMode = "cal"; }
   autoDelete();
   loadImgIds();
   setSync(false,"この端末に保存"); render();
@@ -687,11 +702,36 @@ function renderPerson(who){
   const pm = allPend.filter(p=>p.who===who && ymOf(p.date)===state.month);
   $("#bp-pending-t").textContent = `まだ家計簿に登録していない記録が ${allPend.length} 件あります` + (pm.length ? `(${nm(who)}のこの月の分:${pm.length}件 ${yen(pm.reduce((a,e)=>a+e.total,0))})。` : "。") + "登録すると、レシートが自動で消えたあとも家計簿に残ります。";
   $("#bp-register").textContent = `家計簿に登録(${allPend.length}件)`;
-  $("#bp-n").textContent = all.length ? `${ok.length}件登録済み` + (pend.length?`・未登録${pend.length}件`:"") : "";
+  $("#bp-n").textContent = all.length ? `${ok.length}件登録済み` + (pend.length?`・未登録${pend.length}件`:"") : "この月の記録はまだありません";
   const days = {};
   for(const e of all){ const d = e.date||today(); (days[d] = days[d]||[]).push(e); }
   const has = new Set(state.receipts.map(r=>r.id));
-  $("#bp-days").innerHTML = Object.keys(days).sort().reverse().map(d => {
+  const mode = state.bookMode || "cal";
+  for(const b of document.querySelectorAll("[data-bm]")) b.setAttribute("aria-pressed", String(b.dataset.bm===mode));
+  $("#bp-cal").hidden = mode!=="cal";
+  let showDays = Object.keys(days).sort().reverse();
+  if(mode==="cal"){
+    const [Y,M] = state.month.split("-").map(Number);
+    const first = new Date(Y,M-1,1).getDay(), nd = new Date(Y,M,0).getDate();
+    const key = dd => `${state.month}-${String(dd).padStart(2,"0")}`;
+    let sel = state.calDay && ymOf(state.calDay)===state.month ? state.calDay : null;
+    if(!sel) sel = ymOf(today())===state.month ? today() : (showDays[0] || key(1));
+    state.calDay = sel;
+    const short = n => n>=100000 ? `${Math.round(n/10000)}万` : n>=10000 ? `${(n/10000).toFixed(1)}万` : yen(n);
+    let html = [..."日月火水木金土"].map((w,i)=>`<span class="wd${i===0?" sun":i===6?" sat":""}">${w}</span>`).join("");
+    for(let i=0;i<first;i++) html += `<button class="cd" disabled aria-hidden="true"></button>`;
+    for(let dd=1; dd<=nd; dd++){
+      const k = key(dd), es = days[k]||[], wd = (first+dd-1)%7;
+      const okSum = es.filter(e=>e.status==="ok").reduce((a,e)=>a+e.total,0);
+      const pend = es.some(e=>e.status!=="ok");
+      html += `<button class="cd${es.length?" has":""}${k===today()?" today":""}${wd===0?" sun":wd===6?" sat":""}" data-cday="${k}" aria-pressed="${k===sel}" aria-label="${M}月${dd}日 ${es.length?yen(okSum):"記録なし"}">
+        <span class="dn">${dd}</span><span class="ds">${okSum?short(okSum):""}</span><span class="dots">${es.length?(okSum?"<i></i>":"")+(pend?'<i class="p"></i>':""):""}</span></button>`;
+    }
+    $("#bp-cal").innerHTML = html;
+    showDays = [sel];
+    $("#bp-n").textContent = days[sel] ? "" : `${dayLabel(sel)} の記録はありません`;
+  }
+  $("#bp-days").innerHTML = showDays.filter(d=>days[d]).map(d => {
     const es = days[d]; const sub = es.filter(e=>e.status==="ok").reduce((a,e)=>a+e.total,0);
     return `<div class="day"><div class="day-h"><span>${esc(dayLabel(d))}</span><span class="num">${yen(sub)}</span></div>${es.map(e=>`
       <button class="entry${e.status!=="ok"?" pend":""}" ${has.has(e.rid)?`data-edit="${esc(e.rid)}"`:`data-lent="${esc(e.id)}"`}><span class="st">${esc(e.store||"(店名なし)")}${e.status==="new"?'<span class="tg">未登録</span>':e.status==="changed"?'<span class="tg">変更あり</span>':""}</span><span class="am">${yen(e.total)}</span>
@@ -999,6 +1039,8 @@ document.addEventListener("click", async e => {
   if(t.id==="sc-no"){ $("#settle-confirm").hidden=true; return; }
   if(t.id==="sc-yes"){ await doSettle(); return; }
   if(t.dataset.bw){ state.bookWho = t.dataset.bw; try{ localStorage.setItem(LS+"-bookwho", state.bookWho); }catch{} renderBook(); return; }
+  if(t.dataset.bm){ state.bookMode = t.dataset.bm; try{ localStorage.setItem(LS+"-bookmode", state.bookMode); }catch{} renderBook(); return; }
+  if(t.dataset.cday){ state.calDay = t.dataset.cday; renderBook(); return; }
   if(t.id==="bp-register"){ const n = registerLedger(); renderBook(); toast(`${n}件を家計簿に登録しました`); return; }
   if(t.dataset.lent){ if(t.dataset.sure){ state.ledger = (state.ledger||[]).filter(e=>e.id!==t.dataset.lent); lsSave(); renderBook(); toast("家計簿から消しました"); } else { t.dataset.sure="1"; t.querySelector(".st").textContent = "もう一度押すと家計簿から消します"; } return; }
   if(t.id==="bp-copy"){ copy(personText(state.bookWho||"me"), "一覧をコピーしました"); return; }
