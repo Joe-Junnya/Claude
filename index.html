@@ -486,7 +486,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
         <span id="parts-text"></span>
         <div class="row wrapr"><button class="btn" id="parts-more">続きを撮る・選ぶ</button><button class="btn primary" id="parts-go">この写真で読み取る</button><button class="btn ghost" id="parts-cancel">やめる</button></div>
       </div>
-      <div class="row wrapr"><span class="small muted">これから読むレシートを払った人</span><div class="seg" id="next-payer"><button class="me" data-np="me" aria-pressed="true">わたし</button><button class="him" data-np="him" aria-pressed="false">彼</button></div></div>
+      <div class="row wrapr"><span class="small muted">これから読むレシートを払った人</span><div class="seg" id="next-payer"><button class="me" data-np="me" aria-pressed="true">咲季</button><button class="him" data-np="him" aria-pressed="false">純哉</button></div></div>
       <div class="check" id="addto" hidden></div>
       <input type="file" id="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
       <p class="hint" id="photo-hint"></p>
@@ -535,7 +535,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
       <h2 id="m-label" class="num"></h2>
       <button class="btn" id="m-next" aria-label="次の月">›</button>
     </div>
-    <div class="seg" id="bk-who" style="align-self:flex-start"><button class="me" data-bw="me" aria-pressed="true">わたし</button><button class="him" data-bw="him" aria-pressed="false">彼</button><button class="me" data-bw="all" aria-pressed="false">ふたり合計</button></div>
+    <div class="seg" id="bk-who" style="align-self:flex-start"><button class="me" data-bw="me" aria-pressed="true">咲季</button><button class="him" data-bw="him" aria-pressed="false">純哉</button><button class="me" data-bw="all" aria-pressed="false">ふたり合計</button></div>
     <div id="bk-person" style="display:flex;flex-direction:column;gap:16px">
       <div class="card" style="display:flex;flex-direction:column;gap:14px">
         <div class="bigline"><span class="lab" id="bp-lab"></span><span class="val" id="bp-total">¥0</span></div>
@@ -603,7 +603,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
     </div>
     <div class="card">
       <h2 style="font-size:16px;margin-bottom:6px" id="share-title">負担の割合</h2>
-      <p class="small muted" style="margin:0 0 6px">左の名前はLINEの文面にも使われます(タップで変えられます)。右は相手が持つ割合で、残りがわたしの分です。</p>
+      <p class="small muted" style="margin:0 0 6px">左の名前はLINEの文面にも使われます(タップで変えられます)。右は相手が持つ割合で、残りが咲季の分です。</p>
       <div id="shares"></div>
     </div>
     <div class="card" style="display:flex;flex-direction:column;gap:8px">
@@ -666,13 +666,13 @@ const CATS = {
   food:  {label:"食費",          short:"食費",   cc:"--c-food"},
   daily: {label:"日用品",        short:"日用品", cc:"--c-daily"},
   fun:   {label:"菓子",          short:"菓子",   cc:"--c-fun"},
-  me:    {label:"わたし個人",     short:"私用",   cc:"--c-me"},
-  him:   {label:"相手個人",       short:"相手用", cc:"--c-him"},
+  me:    {label:"咲季個人",     short:"咲季用",   cc:"--c-me"},
+  him:   {label:"純哉個人",       short:"純哉用", cc:"--c-him"},
   skip:  {label:"対象外",         short:"対象外", cc:"--c-skip"},
 };
 const CAT_ORDER = ["food","daily","fun","me","him","skip"];
 const SHARE_CHOICES = [[1/2,"折半 (1/2)"],[2/3,"2/3"],[3/5,"3/5"],[3/4,"3/4"],[1/3,"1/3"],[2/5,"2/5"],[1/4,"1/4"],[1,"全額"],[0,"なし"]];
-const DEFAULT_SETTINGS = {names:{me:"わたし",him:"彼"}, shares:{food:2/3, daily:1/2, fun:1/2}};
+const DEFAULT_SETTINGS = {names:{me:"咲季",him:"純哉"}, shares:{food:2/3, daily:1/2, fun:1/2}};
 
 const state = {
   receipts: [], settlements: [], settings: structuredClone(DEFAULT_SETTINGS), memory: {},
@@ -687,7 +687,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7
 const today = () => { const d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
 const ymOf = d => (d||"").slice(0,7);
 const md = d => { if(!d) return ""; const [,m,dd] = d.split("-"); return (+m)+"/"+(+dd); };
-const nm = k => state.settings.names[k] || (k==="me"?"わたし":"彼");
+const nm = k => { const v = state.settings.names[k]; return (v && v!=="わたし" && v!=="彼") ? v : (k==="me"?"咲季":"純哉"); };
 const normName = s => String(s||"").replace(/\s+/g,"").replace(/[0-9０-９]+(g|ｇ|ml|ML|個|本|枚|P|p|入)?$/,"").slice(0,24);
 function catLabel(c){ if(c==="me") return nm("me")+"個人"; if(c==="him") return nm("him")+"個人"; return (state.settings.labels||{})[c] || CATS[c].label; }
 function fracLabel(v){ const f = SHARE_CHOICES.find(([x]) => Math.abs(x-v) < 1e-6); return f ? f[1].replace(" (1/2)","") : Math.round(v*100)+"%"; }
@@ -1393,8 +1393,8 @@ function renderSettings(){
   renderShare();
   for(const b of document.querySelectorAll("[data-look]")) if(b.tagName==="BUTTON") b.setAttribute("aria-pressed", String(b.dataset.look===document.documentElement.dataset.look));
   for(const b of document.querySelectorAll("[data-owner]")){ b.textContent = nm(b.dataset.owner); b.setAttribute("aria-pressed", String(b.dataset.owner===(state.owner||"me"))); }
-  if(document.activeElement?.id!=="n-me") $("#n-me").value = state.settings.names.me;
-  if(document.activeElement?.id!=="n-him") $("#n-him").value = state.settings.names.him;
+  if(document.activeElement?.id!=="n-me") $("#n-me").value = nm("me");
+  if(document.activeElement?.id!=="n-him") $("#n-him").value = nm("him");
   $("#share-title").textContent = `${nm("him")}の負担割合`;
   $("#shares").innerHTML = ["food","daily","fun"].map(k => {
     const v = state.settings.shares[k];
@@ -1694,7 +1694,7 @@ document.addEventListener("change", e => {
   if(t.id==="api-key"){ state.apiKey = t.value.trim(); updateCanImages(); try{ localStorage.setItem(LS+"-key", state.apiKey); }catch{} toast(state.apiKey?"APIキーを保存しました":"APIキーを消しました"); render(); }
   if(t.id==="model"){ state.model = t.value; try{ localStorage.setItem(LS+"-model", state.model); }catch{} }
   if(t.id==="import-file"){ const f=t.files[0]; t.value=""; if(f) importBackup(f); }
-  if(t.id==="n-me"||t.id==="n-him"){ state.settings.names[t.id==="n-me"?"me":"him"] = t.value.trim().slice(0,12) || (t.id==="n-me"?"わたし":"彼"); saveSettings().catch(()=>toast("保存できませんでした")); render(); }
+  if(t.id==="n-me"||t.id==="n-him"){ state.settings.names[t.id==="n-me"?"me":"him"] = t.value.trim().slice(0,12) || (t.id==="n-me"?"咲季":"純哉"); saveSettings().catch(()=>toast("保存できませんでした")); render(); }
 });
 document.addEventListener("click", async e => {
   const t = e.target.closest("button,a"); if(!t) return;
