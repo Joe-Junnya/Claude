@@ -438,9 +438,24 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
 :root[data-look="sea"] nav.tabs button[aria-selected="true"]{background:#fff;color:var(--ol)}
 :root[data-look="sea"] .toast{background:var(--ol);border-color:var(--pop-sun)}
 :root[data-look="sea"] .sheet-bg{background:rgba(6,40,70,.5)}
+
+/* 泳ぐ魚(海の中デザインだけ) */
+#sea-life{display:none}
+:root[data-look="sea"] #sea-life{display:block;position:fixed;inset:0;z-index:15;pointer-events:none;overflow:hidden}
+:root[data-look="sea"] .fish{position:absolute;left:0;width:var(--sz);height:auto;animation:swim var(--dur) linear var(--delay) infinite}
+:root[data-look="sea"] .fish.l{animation-name:swimL}
+@keyframes swim{0%{transform:translate(calc(100vw + 60px),0) }25%{transform:translate(calc(75vw),-10px)}50%{transform:translate(calc(50vw - 30px),6px)}75%{transform:translate(25vw,-8px)}100%{transform:translate(-90px,0)}}
+@keyframes swimL{0%{transform:translate(-90px,0) scaleX(-1)}25%{transform:translate(25vw,8px) scaleX(-1)}50%{transform:translate(50vw,-8px) scaleX(-1)}75%{transform:translate(75vw,6px) scaleX(-1)}100%{transform:translate(calc(100vw + 60px),0) scaleX(-1)}}
+@media (prefers-reduced-motion:reduce){:root[data-look="sea"] .fish{animation:none;transform:translateX(calc(var(--delay) * -3vw))}}
+/* インコ・オウムの柄(海以外=カードやシート) */
+:root[data-look="sea"] .card,:root[data-look="sea"] .day,:root[data-look="sea"] .sheet,:root[data-look="sea"] .bchip{background-image:url("art/parrot-tile.svg");background-size:300px auto;background-repeat:repeat}
+:root[data-look="sea"] .batch{background-image:url("art/parrot-tile.svg"),linear-gradient(180deg,#FFF1A8,var(--surface) 96px);background-size:300px auto,100% 100%}
+:root[data-look="sea"] .cal{background-color:var(--surface)}
+:root[data-look="sea"] nav.tabs{z-index:20}
 </style>
 </head>
 <body>
+<div id="sea-life" aria-hidden="true"><img src="art/fish-a.svg" alt="" class="fish r" style="top:12vh;--dur:22s;--delay:0s;--sz:38px"><img src="art/fish-b.svg" alt="" class="fish l" style="top:30vh;--dur:30s;--delay:-9s;--sz:48px"><img src="art/fish-c.svg" alt="" class="fish r" style="top:48vh;--dur:26s;--delay:-4s;--sz:58px"><img src="art/fish-d.svg" alt="" class="fish l" style="top:64vh;--dur:36s;--delay:-20s;--sz:38px"><img src="art/fish-a.svg" alt="" class="fish l" style="top:80vh;--dur:19s;--delay:-12s;--sz:48px"><img src="art/fish-c.svg" alt="" class="fish r" style="top:6vh;--dur:44s;--delay:-30s;--sz:58px"></div>
 <div class="wrap">
   <header class="top">
     <h1 class="logo" aria-label="ふたりのレシート帳"><span aria-hidden="true">ふ</span><span aria-hidden="true">た</span><span aria-hidden="true">り</span><span aria-hidden="true">の</span><span aria-hidden="true">レ</span><span aria-hidden="true">シ</span><span aria-hidden="true">ー</span><span aria-hidden="true">ト</span><span aria-hidden="true">帳</span></h1>
