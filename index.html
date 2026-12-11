@@ -448,7 +448,21 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
 @keyframes swimL{0%{transform:translate(-90px,0) scaleX(-1)}25%{transform:translate(25vw,8px) scaleX(-1)}50%{transform:translate(50vw,-8px) scaleX(-1)}75%{transform:translate(75vw,6px) scaleX(-1)}100%{transform:translate(calc(100vw + 60px),0) scaleX(-1)}}
 @media (prefers-reduced-motion:reduce){:root[data-look="sea"] .fish{animation:none;transform:translateX(calc(var(--delay) * -3vw))}}
 /* インコ・オウムの柄(海以外=カードやシート) */
-:root[data-look="sea"] .card,:root[data-look="sea"] .day,:root[data-look="sea"] .sheet,:root[data-look="sea"] .bchip{background-image:url("art/parrot-tile.svg");background-size:300px auto;background-repeat:repeat}
+:root[data-look="sea"] .day,:root[data-look="sea"] .bchip{background-image:url("art/parrot-tile.svg");background-size:300px auto;background-repeat:repeat}
+/* カードの中をインコ・オウムが飛んで横切る */
+:root[data-look="sea"] .card,:root[data-look="sea"] .sheet{
+  background-image:url("art/fly-budgie.svg"),url("art/fly-macaw-r.svg"),url("art/parrot-tile.svg");
+  background-size:72px auto,96px auto,300px auto;background-repeat:no-repeat,no-repeat,repeat;
+  background-position:130% 12%,-30% 78%,0 0;animation:flyby 26s linear infinite}
+:root[data-look="sea"] .card:nth-of-type(2n){background-image:url("art/fly-cockatiel.svg"),url("art/fly-lovebird-r.svg"),url("art/parrot-tile.svg");animation-duration:31s;animation-delay:-11s}
+:root[data-look="sea"] .card:nth-of-type(3n){background-image:url("art/fly-galah.svg"),url("art/fly-grey-r.svg"),url("art/parrot-tile.svg");animation-duration:35s;animation-delay:-19s}
+@keyframes flyby{
+  0%{background-position:130% 14%,-30% 80%,0 0}
+  25%{background-position:85% 6%,5% 70%,0 0}
+  50%{background-position:45% 16%,45% 82%,0 0}
+  75%{background-position:5% 8%,85% 72%,0 0}
+  100%{background-position:-30% 14%,130% 80%,0 0}}
+@media (prefers-reduced-motion:reduce){:root[data-look="sea"] .card,:root[data-look="sea"] .sheet{animation:none;background-position:92% 10%,6% 90%,0 0}}
 :root[data-look="sea"] .batch{background-image:url("art/parrot-tile.svg"),linear-gradient(180deg,#FFF1A8,var(--surface) 96px);background-size:300px auto,100% 100%}
 :root[data-look="sea"] .cal{background-color:var(--surface)}
 :root[data-look="sea"] nav.tabs{z-index:20}
