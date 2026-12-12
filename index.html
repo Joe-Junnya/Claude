@@ -1203,11 +1203,12 @@ function buildMessage(list, c){
     const lines = receiptLines(r); if(!lines.length) continue;
     const who = r.payer==="him" ? nm("me") : nm("him");
     const head = `${md(r.date)} ${r.store||""}`;
-    const total = rTotal(r);
-    if(lines.length===1 && lines[0].total===total){
+    // 総額 = ふたりで分ける分だけ(咲季用・純哉用・対象外は入れない)
+    const total = (r.items||[]).reduce((a,it)=>a+(["food","daily","fun"].includes(it.cat)?(+it.price||0):0),0);
+    if(lines.length===1 && total && lines[0].total===total){
       blocks.push(`${head}${catLabel(lines[0].cat)}総額${yen(total)} ${who}計上分${yen(lines[0].part)}`);
     } else {
-      blocks.push([`${head}総額${yen(total)}`, ...lines.map(l=>`○内${catLabel(l.cat)}${yen(l.total)} ${who}計上分${yen(l.part)}`)].join("\n"));
+      blocks.push([total ? `${head}総額${yen(total)}` : head, ...lines.map(l=>`○内${catLabel(l.cat)}${yen(l.total)} ${who}計上分${yen(l.part)}`)].join("\n"));
     }
     for(const l of lines) terms.push((r.payer===author ? "+" : "-") + yen(l.part));
   }
