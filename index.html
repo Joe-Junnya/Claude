@@ -173,6 +173,8 @@ table.brk tr:last-child td{border-bottom:0}
 .item .nm{min-width:0}
 .item .pr{text-align:right;font-family:var(--f-num)}
 .item .cats{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cgrp{display:flex;gap:6px;flex-wrap:wrap;align-items:center;flex-basis:100%}
+.cgl{font-size:11px;font-weight:700;min-width:3.2em}.cgl.me{color:var(--me)}.cgl.him{color:var(--him)}
 .item.new{background:var(--warn-soft);margin-inline:-8px;padding-inline:8px;border-radius:8px}
 .tag{font-size:11px;color:var(--muted);border:1px dashed var(--line);border-radius:6px;padding:1px 6px;margin-right:2px}
 .mem-row{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding-block:6px;border-bottom:1px dashed var(--line)}
@@ -668,9 +670,18 @@ const CATS = {
   fun:   {label:"菓子",          short:"菓子",   cc:"--c-fun"},
   me:    {label:"咲季個人",     short:"咲季用",   cc:"--c-me"},
   him:   {label:"純哉個人",       short:"純哉用", cc:"--c-him"},
+  me_food:  {label:"食費", short:"食費",   cc:"--c-me"},
+  me_daily: {label:"日用品", short:"日用品", cc:"--c-me"},
+  me_fun:   {label:"菓子", short:"菓子",   cc:"--c-me"},
+  him_food: {label:"食費", short:"食費",   cc:"--c-him"},
+  him_daily:{label:"日用品", short:"日用品", cc:"--c-him"},
+  him_fun:  {label:"菓子", short:"菓子",   cc:"--c-him"},
   skip:  {label:"対象外",         short:"対象外", cc:"--c-skip"},
 };
-const CAT_ORDER = ["food","daily","fun","me","him","skip"];
+const CAT_ORDER = ["food","daily","fun","me_food","me_daily","me_fun","him_food","him_daily","him_fun","me","him","skip"];
+// 個人用の分類(咲季用・純哉用)。"me"/"him" は前の版の「個人」(種類なし)
+const catOwner = c => c==="me"||c==="him" ? c : /^(me|him)_/.test(c||"") ? c.split("_")[0] : null;
+const catBase = c => catOwner(c) ? (c.split("_")[1]||null) : c;
 const SHARE_CHOICES = [[1/2,"折半 (1/2)"],[2/3,"2/3"],[3/5,"3/5"],[3/4,"3/4"],[1/3,"1/3"],[2/5,"2/5"],[1/4,"1/4"],[1,"全額"],[0,"なし"]];
 const DEFAULT_SETTINGS = {names:{me:"咲季",him:"純哉"}, shares:{food:2/3, daily:1/2, fun:1/2}};
 
@@ -689,9 +700,9 @@ const ymOf = d => (d||"").slice(0,7);
 const md = d => { if(!d) return ""; const [,m,dd] = d.split("-"); return (+m)+"/"+(+dd); };
 const nm = k => { const v = state.settings.names[k]; return (v && v!=="わたし" && v!=="彼") ? v : (k==="me"?"咲季":"純哉"); };
 const normName = s => String(s||"").replace(/\s+/g,"").replace(/[0-9０-９]+(g|ｇ|ml|ML|個|本|枚|P|p|入)?$/,"").slice(0,24);
-function catLabel(c){ if(c==="me") return nm("me")+"個人"; if(c==="him") return nm("him")+"個人"; return (state.settings.labels||{})[c] || CATS[c].label; }
+function catLabel(c){ if(c==="me") return nm("me")+"個人"; if(c==="him") return nm("him")+"個人"; const o = catOwner(c); if(o) return `${catLabel(catBase(c))}(${nm(o)}用)`; return (state.settings.labels||{})[c] || CATS[c]?.label || c; }
 function fracLabel(v){ const f = SHARE_CHOICES.find(([x]) => Math.abs(x-v) < 1e-6); return f ? f[1].replace(" (1/2)","") : Math.round(v*100)+"%"; }
-function hisShare(c){ const s = state.settings.shares; if(c==="food"||c==="daily"||c==="fun") return s[c] ?? 0.5; if(c==="him") return 1; if(c==="me") return 0; return null; }
+function hisShare(c){ const s = state.settings.shares; if(c==="food"||c==="daily"||c==="fun") return s[c] ?? 0.5; const o = catOwner(c); if(o==="him") return 1; if(o==="me") return 0; return null; }
 
 function toast(t){ const el=$("#toast"); el.textContent=t; el.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>el.hidden=true,2200); }
 
@@ -742,7 +753,7 @@ function rTotal(r){ return (r.items||[]).reduce((a,it)=>a+(+it.price||0),0); }
 function rCats(r){ const o={}; for(const it of r.items||[]){ o[it.cat]=(o[it.cat]||0)+(+it.price||0); } return o; }
 // 0.5 ちょうどは切り捨て、それより大きければ切り上げ(例:206.5→206、1054.67→1055)
 const rd = x => Math.ceil(x - 0.5 - 1e-9);
-const MSG_ORDER = ["daily","fun","food","him","me"];
+const MSG_ORDER = ["daily","fun","food","him_daily","him_fun","him_food","him","me_daily","me_fun","me_food","me"];
 // one receipt -> the lines of the message: per category, the other person's part, rounded per line
 function receiptLines(r){
   const sums = {};
@@ -752,7 +763,7 @@ function receiptLines(r){
     const sum = sums[k]; if(!sum) continue;
     const s = hisShare(k);
     const part = r.payer==="him" ? rd(sum*(1-s)) : rd(sum*s);
-    if(part===0 && (k==="me"||k==="him")) continue;
+    if(part===0 && catOwner(k)) continue;
     lines.push({cat:k, total:sum, part});
   }
   return lines;
@@ -1168,7 +1179,7 @@ function renderSettle(all){
   $("#st-amt").textContent = yen(Math.abs(n));
   const rows = CAT_ORDER.filter(k=>c.byCat[k]).map(k => {
     const b = c.byCat[k]; const s = hisShare(k);
-    const note = k==="me" ? `${nm("me")}が全額` : k==="him" ? `${nm("him")}が全額` : `${nm("him")} ${fracLabel(s)}`;
+    const note = catOwner(k) ? `${nm(catOwner(k))}が全額` : `${nm("him")} ${fracLabel(s)}`;
     return `<tr><td><span class="cat" style="--cc:var(${CATS[k].cc})">${esc(catLabel(k))}</span> <span class="small muted">${esc(note)}</span></td><td class="r">${yen(b.total)}</td><td class="r" style="color:var(--him)">${yen(b.him)}</td></tr>`;
   }).join("");
   $("#st-table").innerHTML = list.length ? `<tr><td class="small muted">分類</td><td class="r small muted">合計</td><td class="r small muted">${esc(nm("him"))}の分</td></tr>${rows}
@@ -1322,8 +1333,8 @@ function personCSV(who){
   const entries = personBook(who).filter(e=>e.status==="ok");
   if(!entries.length){ toast("この月の登録済みの記録がありません"); return; }
   const q = v => `"${String(v??"").replace(/"/g,'""')}"`;
-  const keys = ["food","daily","fun", who];
-  const rows = [["日付","金額","摘要",...keys.map(k=>k===who?"個人":catLabel(k))].map(q).join(",")];
+  const keys = ["food","daily","fun", who+"_food", who+"_daily", who+"_fun", who];
+  const rows = [["日付","金額","摘要",...keys.map(k=>catLabel(k))].map(q).join(",")];
   for(const e of entries) rows.push([e.date, e.total, e.store||"", ...keys.map(k=>e.cats[k]||0)].map(q).join(","));
   downloadFile(`家計簿_${nm(who)}_${state.month}.csv`, new Blob(["\ufeff"+rows.join("\r\n")],{type:"text/csv"}));
 }
@@ -1334,7 +1345,7 @@ function renderBook(){
   $("#m-label").textContent = `${y}年${+m}月`;
   const list = monthList();
   const c = compute(list);
-  const cats = ["food","daily","fun","me","him"].filter(k=>c.byCat[k]);
+  const cats = CAT_ORDER.filter(k=>k!=="skip" && c.byCat[k]);
   const shared = ["food","daily","fun"].reduce((a,k)=>a+(c.byCat[k]?.total||0),0);
   const total = cats.reduce((a,k)=>a+c.byCat[k].total,0);
   $("#bk-total").textContent = yen(total);
@@ -1402,7 +1413,7 @@ function renderSettings(){
     const lab = catLabel(k);
     return `<div class="share-row"><span class="cat" style="--cc:var(${CATS[k].cc})"><input class="inp" data-label="${k}" value="${esc(lab)}" aria-label="分類の名前" style="padding:6px 8px;width:9em"></span><select class="inp" data-share="${k}" aria-label="${esc(lab)}の割合">${opts}</select></div>`;
   }).join("");
-  const catOpts = cur => CAT_ORDER.map(c=>`<option value="${c}" ${c===cur?"selected":""}>${esc(catLabel(c))}</option>`).join("");
+  const catOpts = cur => CAT_ORDER.filter(c=>(c!=="me"&&c!=="him")||c===cur).map(c=>`<option value="${c}" ${c===cur?"selected":""}>${esc(catLabel(c))}</option>`).join("");
   if(document.activeElement?.id!=="mem-cat") $("#mem-cat").innerHTML = catOpts($("#mem-cat").value||"fun");
   const q = keyOf($("#mem-q").value);
   const mem = Object.entries(state.memory).filter(([k])=>!q || keyOf(k).includes(q));
@@ -1469,10 +1480,12 @@ function classify(name, reduced){
 const isBag = name => /レジ袋|レジぶくろ|レジブクロ|買物袋|買い物袋|有料袋|袋代|レジバッグ/.test(keyOf(name));
 function applyBagRule(items){
   const others = items.filter(it => !isBag(it.name) && it.cat!=="skip" && (it.name||it.price));
-  const onlyFood = others.length>0 && others.every(it => it.cat==="food");
+  const onlyFood = others.length>0 && others.every(it => catBase(it.cat)==="food");
+  // 食費だけのとき:全部同じ人用の食費ならその人用の食費、混ざっていれば共通の食費
+  const bagCat = onlyFood && others.every(it=>it.cat===others[0].cat) ? others[0].cat : "food";
   for(const it of items){
     if(!isBag(it.name) || it.src==="manual") continue;
-    if(onlyFood){ if(it.cat!=="food"){ it.prevCat = it.cat; it.cat = "food"; } it.src = "bag"; }
+    if(onlyFood){ if(it.cat!==bagCat){ if(it.src!=="bag") it.prevCat = it.cat; it.cat = bagCat; } it.src = "bag"; }
     else if(it.src==="bag" || (!it.src && it.cat==="food")){ it.cat = it.prevCat || "daily"; it.src = "list"; delete it.prevCat; }
   }
   return items;
@@ -1644,7 +1657,10 @@ function drawEditor(){
   const diff = ed.total ? ed.total - sum : 0;
   const SRC = {bag:"食費だけなので食費", list:"リスト", tax8:"軽減8%→食費", tax10:"10%→日用品", unknown:"税率不明", manual:"変更"};
   const unreg = ed.items.filter(it=>it.src && it.src!=="list" && it.src!=="manual" && it.src!=="bag").length;
-  const pills = (i, cur) => CAT_ORDER.map(c => `<button class="cpill" style="--cc:var(${CATS[c].cc})" aria-pressed="${cur===c}" data-ic="${i}" data-c="${c}">${esc(c==="me"?nm("me")+"用":c==="him"?nm("him")+"用":c==="skip"?CATS[c].short:catLabel(c))}</button>`).join("") + `<button class="cpill x" data-del="${i}" aria-label="この品目を削除">削除</button>`;
+  const pill = (i, cur, c, text) => `<button class="cpill" style="--cc:var(${CATS[c].cc})" aria-pressed="${cur===c}" data-ic="${i}" data-c="${c}" aria-label="${esc(catLabel(c))}">${esc(text)}</button>`;
+  const pills = (i, cur) => `<span class="cgrp"><span class="cgl">ふたり</span>${["food","daily","fun"].map(c=>pill(i,cur,c,catLabel(c))).join("")}</span>`
+    + ["me","him"].map(o => `<span class="cgrp"><span class="cgl ${o}">${esc(nm(o))}用</span>${["food","daily","fun"].map(b=>pill(i,cur,o+"_"+b,catLabel(b))).join("")}${cur===o?pill(i,cur,o,"種類なし"):""}</span>`).join("")
+    + `<span class="cgrp">${pill(i,cur,"skip",CATS.skip.short)}<button class="cpill x" data-del="${i}" aria-label="この品目を削除">削除</button></span>`;
   $("#sheet-root").innerHTML = `<div class="sheet-bg" id="sheet-bg"><div class="sheet" role="dialog" aria-label="レシートの編集">
     <div class="row between"><h2 style="font-size:18px">${ed.isNew?"読み取り結果を確認":"レシートを編集"}</h2><button class="btn ghost" id="ed-close">閉じる</button></div>
     <div class="photos" id="ed-photos"></div>
@@ -1845,7 +1861,7 @@ function monthSummary(){
   const list = monthList(); const c = compute(list); const [y,m]=state.month.split("-");
   const L = [`${y}年${+m}月 生活費(レシート${list.length}枚)`];
   let total=0, him=0;
-  for(const k of ["food","daily","fun","me","him"]){ const b=c.byCat[k]; if(!b) continue; total+=b.total; him+=b.him; L.push(`${catLabel(k)}\t${Math.round(b.total)}`); }
+  for(const k of CAT_ORDER.filter(k=>k!=="skip")){ const b=c.byCat[k]; if(!b) continue; total+=b.total; him+=b.him; L.push(`${catLabel(k)}\t${Math.round(b.total)}`); }
   L.push(`合計\t${Math.round(total)}`); L.push(`${nm("me")}負担\t${Math.round(total-him)}`); L.push(`${nm("him")}負担\t${Math.round(him)}`);
   return L.join("\n");
 }
@@ -1895,7 +1911,7 @@ function demoReceipt(){
   return {id:uid(), sample:true, store:"サンプル:まいばすけっと", date:today(), total:2486, payer:"me", createdAt:Date.now(), items:[
     {name:"国産鶏もも肉",price:598,cat:"food"},{name:"キャベツ",price:198,cat:"food"},{name:"たまご10個",price:278,cat:"food"},
     {name:"ポテトチップス うすしお",price:149,cat:"fun"},{name:"コカ・コーラ 1.5L",price:228,cat:"fun"},
-    {name:"食器用洗剤 詰替",price:327,cat:"daily"},{name:"ゴミ袋 45L",price:398,cat:"daily"},{name:"ヘアワックス",price:310,cat:"me"}]};
+    {name:"食器用洗剤 詰替",price:327,cat:"daily"},{name:"ゴミ袋 45L",price:398,cat:"daily"},{name:"ヘアワックス",price:310,cat:"me_daily"}]};
 }
 
 boot();
