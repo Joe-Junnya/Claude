@@ -642,6 +642,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
       <p class="small muted" style="margin:0">データはこのブラウザの中にあります。機種変更やブラウザのデータ削除で消えるので、ときどき保存してください。レシートの写真はバックアップに入りません(数字と品目だけ入ります)。</p>
       <p class="small muted" style="margin:0" id="photo-stats"></p>
       <div class="row wrapr"><button class="btn" id="bk-export">バックアップを保存</button><button class="btn" id="bk-import">バックアップから戻す</button></div>
+      <p class="small muted" style="margin:0">アプリの版:<span id="app-ver">2026-12-12c</span></p>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
     </div>
     <div class="card small muted" id="who-note"></div>
@@ -1932,7 +1933,17 @@ function demoReceipt(){
 }
 
 boot();
-if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")) navigator.serviceWorker.register("sw.js").catch(()=>{});
+// 新しい版が出ていたら、アプリに戻ってきたときに自動で入れ替える(ホーム画面のアプリは開きっぱなしになりやすいため)
+if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
+  const hadCtl = !!navigator.serviceWorker.controller; let reloading = false, waitReload = false;
+  const canReload = () => !ed && !document.querySelector("#sheet-root .sheet") && !state.pendings.some(p=>!p.error);
+  const doReload = () => { if(reloading) return; if(canReload()){ reloading = true; location.reload(); } else waitReload = true; };
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if(hadCtl) doReload(); });
+  navigator.serviceWorker.register("sw.js").then(reg => {
+    document.addEventListener("visibilitychange", () => { if(document.visibilityState==="visible"){ reg.update().catch(()=>{}); if(waitReload) doReload(); } });
+    setInterval(() => { if(waitReload) doReload(); }, 3000);
+  }).catch(()=>{});
+}
 addEventListener("offline", () => toast("オフラインです。記録を見るのはできます。読み取りはネットが戻ってから"));
 })();
 </script>
