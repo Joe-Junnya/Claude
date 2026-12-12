@@ -642,7 +642,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
       <p class="small muted" style="margin:0">データはこのブラウザの中にあります。機種変更やブラウザのデータ削除で消えるので、ときどき保存してください。レシートの写真はバックアップに入りません(数字と品目だけ入ります)。</p>
       <p class="small muted" style="margin:0" id="photo-stats"></p>
       <div class="row wrapr"><button class="btn" id="bk-export">バックアップを保存</button><button class="btn" id="bk-import">バックアップから戻す</button></div>
-      <p class="small muted" style="margin:0">アプリの版:<span id="app-ver">2026-12-12c</span></p>
+      <p class="small muted" style="margin:0">アプリの版:<span id="app-ver">2026-12-12d</span></p>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
     </div>
     <div class="card small muted" id="who-note"></div>
@@ -703,6 +703,10 @@ const nm = k => { const v = state.settings.names[k]; return (v && v!=="わたし
 const normName = s => String(s||"").replace(/\s+/g,"").replace(/[0-9０-９]+(g|ｇ|ml|ML|個|本|枚|P|p|入)?$/,"").slice(0,24);
 function catLabel(c){ if(c==="me") return nm("me")+"個人"; if(c==="him") return nm("him")+"個人"; const o = catOwner(c); if(o) return `${catLabel(catBase(c))}(${nm(o)}用)`; return (state.settings.labels||{})[c] || CATS[c]?.label || c; }
 function fracLabel(v){ const f = SHARE_CHOICES.find(([x]) => Math.abs(x-v) < 1e-6); return f ? f[1].replace(" (1/2)","") : Math.round(v*100)+"%"; }
+// 家計簿では「食費(咲季用)」なども、ふつうの食費・日用品・菓子にまとめて数える
+const bookKey = k => /^(me|him)_/.test(k) ? k.split("_")[1] : k;
+function mergeCats(o){ const m = {}; for(const k in o){ const b = bookKey(k); m[b] = (m[b]||0) + o[k]; } return m; }
+function mergeByCat(byCat){ const m = {}; for(const k in byCat){ const b = bookKey(k); const x = m[b] = m[b]||{total:0,him:0}; x.total += byCat[k].total; x.him += byCat[k].him; } return m; }
 function hisShare(c){ const s = state.settings.shares; if(c==="food"||c==="daily"||c==="fun") return s[c] ?? 0.5; const o = catOwner(c); if(o==="him") return 1; if(o==="me") return 0; return null; }
 
 function toast(t){ const el=$("#toast"); el.textContent=t; el.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>el.hidden=true,2200); }
@@ -1279,7 +1283,7 @@ function renderPerson(who){
   const [y,m] = state.month.split("-");
   $("#bp-lab").textContent = `${nm(who)}の家計簿(${+m}月・登録済み)`;
   $("#bp-total").textContent = yen(ok.reduce((a,e)=>a+e.total,0));
-  const cats = {}; for(const e of ok) for(const k in e.cats) cats[k] = (cats[k]||0) + e.cats[k];
+  const cats = {}; for(const e of ok){ const mc = mergeCats(e.cats); for(const k in mc) cats[k] = (cats[k]||0) + mc[k]; }
   const keys = MSG_ORDER.filter(k=>cats[k]);
   const max = Math.max(1, ...keys.map(k=>cats[k]));
   $("#bp-bars").innerHTML = keys.length ? keys.map(k=>`<div class="bar-row" style="--cc:var(${CATS[k].cc})"><span>${esc(catLabel(k))}</span><span class="track"><span class="fill" style="display:block;width:${(cats[k]/max*100).toFixed(1)}%"></span></span><span class="v">${yen(cats[k])}</span></div>`).join("") : `<p class="small muted" style="margin:0">この月の登録済みの記録はまだありません</p>`;
@@ -1321,7 +1325,7 @@ function renderPerson(who){
     const es = days[d]; const sub = es.filter(e=>e.status==="ok").reduce((a,e)=>a+e.total,0);
     return `<div class="day"><div class="day-h"><span>${esc(dayLabel(d))}</span><span class="num">${yen(sub)}</span></div>${es.map(e=>`
       <button class="entry${e.status!=="ok"?" pend":""}" ${has.has(e.rid)?`data-edit="${esc(e.rid)}"`:`data-lent="${esc(e.id)}"`}><span class="st">${esc(e.store||"(店名なし)")}${e.status==="new"?'<span class="tg">未登録</span>':e.status==="changed"?'<span class="tg">変更あり</span>':""}</span><span class="am">${yen(e.total)}</span>
-      <span class="bd">${MSG_ORDER.filter(k=>e.cats[k]).map(k=>`<span class="cat" style="--cc:var(${CATS[k].cc})">${esc(catLabel(k))} ${yen(e.cats[k])}</span>`).join("")}${hasPhoto(e.rid)?`<span class="camtag">${CAM}写真</span>`:""}${has.has(e.rid)?"":'<span>・レシートは削除済み(押すと消せます)</span>'}</span></button>`).join("")}</div>`;
+      <span class="bd">${(mc => MSG_ORDER.filter(k=>mc[k]).map(k=>`<span class="cat" style="--cc:var(${CATS[k].cc})">${esc(catLabel(k))} ${yen(mc[k])}</span>`).join(""))(mergeCats(e.cats))}${hasPhoto(e.rid)?`<span class="camtag">${CAM}写真</span>`:""}${has.has(e.rid)?"":'<span>・レシートは削除済み(押すと消せます)</span>'}</span></button>`).join("")}</div>`;
   }).join("");
 }
 function personText(who){
@@ -1335,9 +1339,9 @@ function personCSV(who){
   const entries = personBook(who).filter(e=>e.status==="ok");
   if(!entries.length){ toast("この月の登録済みの記録がありません"); return; }
   const q = v => `"${String(v??"").replace(/"/g,'""')}"`;
-  const keys = ["food","daily","fun", who+"_food", who+"_daily", who+"_fun", who];
+  const keys = ["food","daily","fun", who];
   const rows = [["日付","金額","摘要",...keys.map(k=>catLabel(k))].map(q).join(",")];
-  for(const e of entries) rows.push([e.date, e.total, e.store||"", ...keys.map(k=>e.cats[k]||0)].map(q).join(","));
+  for(const e of entries){ const mc = mergeCats(e.cats); rows.push([e.date, e.total, e.store||"", ...keys.map(k=>mc[k]||0)].map(q).join(",")); }
   downloadFile(`家計簿_${nm(who)}_${state.month}.csv`, new Blob(["\ufeff"+rows.join("\r\n")],{type:"text/csv"}));
 }
 function monthList(){ return state.receipts.filter(r=>ymOf(r.date)===state.month).sort((a,b)=>(b.date||"").localeCompare(a.date||"")); }
@@ -1346,7 +1350,7 @@ function renderBook(){
   const [y,m] = state.month.split("-");
   $("#m-label").textContent = `${y}年${+m}月`;
   const list = monthList();
-  const c = compute(list);
+  const c = compute(list); c.byCat = mergeByCat(c.byCat);
   const cats = CAT_ORDER.filter(k=>k!=="skip" && c.byCat[k]);
   const shared = ["food","daily","fun"].reduce((a,k)=>a+(c.byCat[k]?.total||0),0);
   const total = cats.reduce((a,k)=>a+c.byCat[k].total,0);
@@ -1876,7 +1880,7 @@ async function copy(text, ok){
   catch{ const ta=$("#msg"); if(text===ta.value){ ta.focus(); ta.select(); } toast("自動コピーできませんでした。選択して長押しでコピーしてください"); }
 }
 function monthSummary(){
-  const list = monthList(); const c = compute(list); const [y,m]=state.month.split("-");
+  const list = monthList(); const c = compute(list); c.byCat = mergeByCat(c.byCat); const [y,m]=state.month.split("-");
   const L = [`${y}年${+m}月 生活費(レシート${list.length}枚)`];
   let total=0, him=0;
   for(const k of CAT_ORDER.filter(k=>k!=="skip")){ const b=c.byCat[k]; if(!b) continue; total+=b.total; him+=b.him; L.push(`${catLabel(k)}\t${Math.round(b.total)}`); }
