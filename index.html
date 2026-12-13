@@ -642,7 +642,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
       <p class="small muted" style="margin:0">データはこのブラウザの中にあります。機種変更やブラウザのデータ削除で消えるので、ときどき保存してください。レシートの写真はバックアップに入りません(数字と品目だけ入ります)。</p>
       <p class="small muted" style="margin:0" id="photo-stats"></p>
       <div class="row wrapr"><button class="btn" id="bk-export">バックアップを保存</button><button class="btn" id="bk-import">バックアップから戻す</button></div>
-      <p class="small muted" style="margin:0">アプリの版:<span id="app-ver">2026-12-12d</span></p>
+      <p class="small muted" style="margin:0">アプリの版:<span id="app-ver">2026-12-13a</span></p>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
     </div>
     <div class="card small muted" id="who-note"></div>
@@ -1087,11 +1087,27 @@ function render(){
 /* ---------- まとめ(何枚かのレシートを一緒に精算する単位) ---------- */
 function newBatch(){ const id = "b"+uid(); state.batches[id] = {createdAt:Date.now()}; return id; }
 // 1回のアップロード(一緒に選んだ写真)= 1つのまとめ。「このまとめに追加」のときだけ既存のまとめに入れる
-function uploadBatch(){ const id = state.addTo && state.batches[state.addTo] ? state.addTo : newBatch(); return id; }
+function uploadBatch(){
+  if(state.session && Date.now() - state.session.at > 15*60*1000) endSession();   // 15分あいたら別のまとめ
+  const id = state.addTo && state.batches[state.addTo] ? state.addTo : newBatch(); return id; }
 function setAddTo(id){ state.addTo = id || null; renderAddTo(); }
+/* 続けて撮る:読み取りを待たずに次の写真を同じまとめに足せる。確認の画面は「終わって確認する」まで待たせておく */
+state.session = null;
+function startSession(b){ state.session = {batch:b, at:Date.now()}; state.addTo = b; renderAddTo(); }
+function endSession(){ state.session = null; state.addTo = null; renderAddTo(); if(!ed && edQueue.length) openEditor(edQueue.shift()); }
 function renderAddTo(){
   const el = $("#addto"); if(!el) return;
+  const ss = state.session;
   const g = state.addTo && batchGroups(curUnsettled()).find(x=>x.id===state.addTo);
+  if(ss && ss.batch===state.addTo){
+    const reading = state.pendings.filter(p=>!p.error && p.batch===ss.batch).length;
+    const waiting = edQueue.filter(r=>r.batch===ss.batch).length;
+    const saved = g ? g.rs.length : 0;
+    el.hidden = false;
+    el.innerHTML = `<span style="flex:1 1 100%"><b>${g?esc(batchLabel(g)):"新しいまとめ"}</b> に続けて追加できます<br><span class="small">${[reading?`読み取り中 ${reading}枚`:"", waiting?`確認待ち ${waiting}枚`:"", saved?`保存済み ${saved}枚`:""].filter(Boolean).join("・")||"　"}</span></span>
+      <button class="btn primary" id="sess-more">＋続けて撮る・選ぶ</button><button class="btn" id="sess-end">${waiting||reading?"終わって確認する":"終わり"}</button>`;
+    return;
+  }
   el.hidden = !g;
   if(g) el.innerHTML = `<span><b>${esc(batchLabel(g))}</b> に追加します</span><button class="btn ghost" id="addto-cancel">やめる</button>`;
 }
@@ -1125,7 +1141,7 @@ function batchGroups(unsettled){
 }
 function batchLabel(g){ return `まとめ${"①②③④⑤⑥⑦⑧⑨⑩"[g.no-1]||g.no}(${g.range||"日付なし"})`; }
 function netText(c){ return c.net>0 ? `${nm("him")}→${nm("me")} ${yen(c.net)}` : c.net<0 ? `${nm("me")}→${nm("him")} ${yen(-c.net)}` : "精算なし"; }
-function renderReceipts(list){
+function renderReceipts(list){ queueMicrotask(renderAddTo);
   $("#btn-photo").disabled = !state.canImages;
   renderAddTo();
   for(const b of document.querySelectorAll("[data-np]")){ b.setAttribute("aria-pressed", b.dataset.np===state.nextPayer); b.textContent = nm(b.dataset.np); }
@@ -1496,13 +1512,13 @@ function applyBagRule(items){
   }
   return items;
 }
-async function readFiles(files){ const b = uploadBatch(); setAddTo(null); const q = [...files];
+async function readFiles(files){ const b = uploadBatch(); startSession(b); const q = [...files];
   const worker = async () => { while(q.length){ const f = q.shift(); await readOne([f], b); } };   // 2枚ずつ同時に読む
   await Promise.all([worker(), worker()]); }
 async function readOne(group, batchId){
-  batchId = batchId || uploadBatch(); setAddTo(null);
+  batchId = batchId || uploadBatch(); if(!state.session) setAddTo(null);
   {
-    const p = {id:uid(), name: group.length>1 ? `長いレシート(写真${group.length}枚)` : (group[0].name||"写真")}; state.pendings.push(p); renderReceipts(curUnsettled());
+    const p = {id:uid(), batch: batchId, name: group.length>1 ? `長いレシート(写真${group.length}枚)` : (group[0].name||"写真")}; state.pendings.push(p); renderReceipts(curUnsettled());
     try{
       const imgs = []; for(const f of group) imgs.push(await shrink(f));
       const keep = []; for(const f of group) keep.push(await compressForKeep(f));
@@ -1660,8 +1676,10 @@ const curUnsettled = () => state.receipts.filter(r=>!r.settledAt).sort((a,b)=>(b
 /* ---------- editor sheet ---------- */
 let ed = null;
 const edQueue = [];
-function openEditor(r){ if(ed && r.isNew){ edQueue.push(r); toast(`確認待ちのレシートがあと${edQueue.length}枚あります`); return; } ed = structuredClone(r); ed.items = ed.items || []; drawEditor(); }
-function closeEditor(){ if(ed){ state.pendingImgs.delete(ed.id); dropUrls(ed.id); } ed = null; $("#sheet-root").innerHTML = ""; if(edQueue.length) setTimeout(()=>openEditor(edQueue.shift()), 150); }
+function openEditor(r){
+  if(r.isNew && state.session && r.batch===state.session.batch){ edQueue.push(r); renderAddTo(); return; }   // 撮っている途中は確認画面を出さない
+  if(ed && r.isNew){ edQueue.push(r); toast(`確認待ちのレシートがあと${edQueue.length}枚あります`); return; } ed = structuredClone(r); ed.items = ed.items || []; drawEditor(); }
+function closeEditor(){ if(ed){ state.pendingImgs.delete(ed.id); dropUrls(ed.id); } ed = null; $("#sheet-root").innerHTML = ""; if(edQueue.length && !state.session) setTimeout(()=>openEditor(edQueue.shift()), 150); renderAddTo(); }
 // 分類ボタンなどを押して描き直しても、スクロール位置はそのまま
 function drawEditor(){
   const old = document.querySelector("#sheet-root .sheet[aria-label='レシートの編集']");
@@ -1751,6 +1769,8 @@ document.addEventListener("click", async e => {
   if(t.dataset.addb){ setAddTo(t.dataset.addb); scrollTo({top:0,behavior:"smooth"}); if(state.canImages) $("#file").click(); else toast("写真の読み取りは設定でAPIキーを入れると使えます"); return; }
   if(t.dataset.addm){ openEditor({id:uid(), store:"", date:today(), total:null, payer:state.owner||"me", items:[{name:"",price:0,cat:"food"}], createdAt:Date.now(), batch:t.dataset.addm, isNew:true}); return; }
   if(t.id==="addto-cancel"){ setAddTo(null); return; }
+  if(t.id==="sess-more"){ if(state.session) state.session.at = Date.now(); $("#file").click(); return; }
+  if(t.id==="sess-end"){ endSession(); return; }
   if(t.id==="btn-copy" || t.id==="btn-line"){ markSent(); }
   if(t.id==="btn-copy"){ copy($("#msg").value, "コピーしました。LINEに貼り付けてください"); return; }
   if(t.id==="btn-settle"){ await doSettle(); return; }
