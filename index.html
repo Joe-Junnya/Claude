@@ -642,7 +642,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
       <p class="small muted" style="margin:0">データはこのブラウザの中にあります。機種変更やブラウザのデータ削除で消えるので、ときどき保存してください。レシートの写真はバックアップに入りません(数字と品目だけ入ります)。</p>
       <p class="small muted" style="margin:0" id="photo-stats"></p>
       <div class="row wrapr"><button class="btn" id="bk-export">バックアップを保存</button><button class="btn" id="bk-import">バックアップから戻す</button></div>
-      <p class="small muted" style="margin:0">アプリの版:<span id="app-ver">2026-12-14a</span></p>
+      <p class="small muted" style="margin:0">アプリの版:<span id="app-ver">2026-12-14b</span></p>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
     </div>
     <div class="card small muted" id="who-note"></div>
@@ -708,6 +708,8 @@ function fracLabel(v){ const f = SHARE_CHOICES.find(([x]) => Math.abs(x-v) < 1e-
 // 家計簿では「食費(咲季用)」なども、ふつうの食費・日用品・菓子にまとめて数える
 const bookKey = k => /^(me|him)_/.test(k) ? k.split("_")[1] : k;
 function mergeCats(o){ const m = {}; for(const k in o){ const b = bookKey(k); m[b] = (m[b]||0) + o[k]; } return m; }
+// 家計簿の月の集計:ふたりそれぞれの負担(personSplit)を足す。自分で払った自分用の品も入る
+function bookByCat(list){ const m = {}; for(const r of list){ const sp = personSplit(r); for(const w of ["me","him"]) for(const k in sp[w].cats){ const b = bookKey(k); const x = m[b] = m[b]||{total:0,him:0}; x.total += sp[w].cats[k]; if(w==="him") x.him += sp[w].cats[k]; } } return m; }
 function mergeByCat(byCat){ const m = {}; for(const k in byCat){ const b = bookKey(k); const x = m[b] = m[b]||{total:0,him:0}; x.total += byCat[k].total; x.him += byCat[k].him; } return m; }
 function hisShare(c){ const s = state.settings.shares; if(SHARED.includes(c)) return s[c] ?? 0.5; const o = catOwner(c); if(o==="him") return 1; if(o==="me") return 0; return null; }
 
@@ -1368,7 +1370,7 @@ function renderBook(){
   const [y,m] = state.month.split("-");
   $("#m-label").textContent = `${y}年${+m}月`;
   const list = monthList();
-  const c = compute(list); c.byCat = mergeByCat(c.byCat);
+  const c = {byCat: bookByCat(list)};
   const cats = CAT_ORDER.filter(k=>k!=="skip" && c.byCat[k]);
   const shared = SHARED.reduce((a,k)=>a+(c.byCat[k]?.total||0),0);
   const total = cats.reduce((a,k)=>a+c.byCat[k].total,0);
@@ -1902,7 +1904,7 @@ async function copy(text, ok){
   catch{ const ta=$("#msg"); if(text===ta.value){ ta.focus(); ta.select(); } toast("自動コピーできませんでした。選択して長押しでコピーしてください"); }
 }
 function monthSummary(){
-  const list = monthList(); const c = compute(list); c.byCat = mergeByCat(c.byCat); const [y,m]=state.month.split("-");
+  const list = monthList(); const c = {byCat: bookByCat(list)}; const [y,m]=state.month.split("-");
   const L = [`${y}年${+m}月 生活費(レシート${list.length}枚)`];
   let total=0, him=0;
   for(const k of CAT_ORDER.filter(k=>k!=="skip")){ const b=c.byCat[k]; if(!b) continue; total+=b.total; him+=b.him; L.push(`${catLabel(k)}\t${Math.round(b.total)}`); }
