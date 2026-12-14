@@ -22,7 +22,7 @@ img{max-width:100%}
   --bg:#EEF2F0; --surface:#FFFFFF; --paper:#FCFCFA; --ink:#1C2521; --muted:#63716A; --line:#D7DFDB;
   --accent:#17645A; --accent-ink:#FFFFFF; --accent-soft:#DCEDE8;
   --me:#2F6FA3; --him:#B8513A;
-  --c-food:#3E8E5E; --c-daily:#3B76AE; --c-fun:#C9821A; --c-me:#7B6FB0; --c-him:#B8513A; --c-skip:#9AA5A0;
+  --c-food:#3E8E5E; --c-daily:#3B76AE; --c-fun:#C9821A; --c-util:#8A6A3F; --c-me:#7B6FB0; --c-him:#B8513A; --c-skip:#9AA5A0;
   --warn:#A8591A; --warn-soft:#FBEEDF;
   --f-body:"Zen Kaku Gothic New","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
   --f-head:"Zen Maru Gothic","Hiragino Maru Gothic ProN","Zen Kaku Gothic New",system-ui,sans-serif;
@@ -32,13 +32,13 @@ img{max-width:100%}
   --bg:#111715; --surface:#1A221F; --paper:#1E2723; --ink:#E5ECE8; --muted:#96A49D; --line:#2D3833;
   --accent:#4FB8A2; --accent-ink:#0D1513; --accent-soft:#1E3A33;
   --me:#78ADDB; --him:#E68A72;
-  --c-food:#6CC08C; --c-daily:#79AEE0; --c-fun:#E6AD4E; --c-me:#A99DE0; --c-him:#E68A72; --c-skip:#6E7A75;
+  --c-food:#6CC08C; --c-daily:#79AEE0; --c-fun:#E6AD4E; --c-util:#C9A27A; --c-me:#A99DE0; --c-him:#E68A72; --c-skip:#6E7A75;
   --warn:#E6A15E; --warn-soft:#3A2B1C; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#111715; --surface:#1A221F; --paper:#1E2723; --ink:#E5ECE8; --muted:#96A49D; --line:#2D3833;
   --accent:#4FB8A2; --accent-ink:#0D1513; --accent-soft:#1E3A33;
   --me:#78ADDB; --him:#E68A72;
-  --c-food:#6CC08C; --c-daily:#79AEE0; --c-fun:#E6AD4E; --c-me:#A99DE0; --c-him:#E68A72; --c-skip:#6E7A75;
+  --c-food:#6CC08C; --c-daily:#79AEE0; --c-fun:#E6AD4E; --c-util:#C9A27A; --c-me:#A99DE0; --c-him:#E68A72; --c-skip:#6E7A75;
   --warn:#E6A15E; --warn-soft:#3A2B1C; color-scheme:dark}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.6;
@@ -245,7 +245,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
   --bg:#BFE9FF; --surface:#FFFFFF; --paper:#F3FBFF; --ink:#0F2350; --muted:#4D6390; --line:#0F2350;
   --accent:#2F6BFF; --accent-ink:#FFFFFF; --accent-soft:#D7F4FF;
   --me:#2F6BFF; --him:#8B4DFF;
-  --c-food:#10B39B; --c-daily:#2F8CFF; --c-fun:#FF6FB5; --c-me:#2F6BFF; --c-him:#8B4DFF; --c-skip:#9DB2CC;
+  --c-food:#10B39B; --c-daily:#2F8CFF; --c-fun:#FF6FB5; --c-util:#F2A400; --c-me:#2F6BFF; --c-him:#8B4DFF; --c-skip:#9DB2CC;
   --warn:#E8601C; --warn-soft:#FFF0E0;
   --ol:#0F2350; --pop-sun:#FFE45C; --pop-mint:#7DF0D8; --pop-sky:#8FD8FF; --pop-lav:#C9B8FF;
   --f-body:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Zen Maru Gothic",system-ui,sans-serif;
@@ -257,7 +257,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
 @media (prefers-color-scheme: dark){:root[data-look="pop"]:not([data-theme="light"]){
   --bg:#0B2147; --surface:#13305F; --paper:#183A70; --ink:#EAF5FF; --muted:#A9C2E8; --line:#EAF5FF;
   --accent:#5C8DFF; --accent-soft:#1E4785; --me:#6E9BFF; --him:#B08CFF;
-  --c-food:#2FD3B6; --c-daily:#5EA8FF; --c-fun:#FF8CC6; --c-me:#6E9BFF; --c-him:#B08CFF;
+  --c-food:#2FD3B6; --c-daily:#5EA8FF; --c-fun:#FF8CC6; --c-util:#FFC44D; --c-me:#6E9BFF; --c-him:#B08CFF;
   --warn:#FF9A5C; --warn-soft:#4A2B1C; --ol:#020A1C; color-scheme:dark}}
 :root[data-look="pop"] body{
   background-color:var(--bg);
@@ -372,7 +372,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
   --bg:#1C9FDC; --surface:#FFFDF0; --paper:#FFF7D1; --ink:#3B2410; --muted:#7A5A38; --line:#3B2410;
   --accent:#1C7ED6; --accent-ink:#FFFFFF; --accent-soft:#D4F1FF;
   --me:#1C7ED6; --him:#F2559A;
-  --c-food:#4CB944; --c-daily:#1FA6E0; --c-fun:#FF8A3D; --c-me:#1C7ED6; --c-him:#F2559A; --c-skip:#B9A587;
+  --c-food:#4CB944; --c-daily:#1FA6E0; --c-fun:#FF8A3D; --c-util:#E0B400; --c-me:#1C7ED6; --c-him:#F2559A; --c-skip:#B9A587;
   --warn:#D9480F; --warn-soft:#FFE8D6;
   --ol:#3B2410; --pop-sun:#FFE23D; --pop-mint:#8BE36B; --pop-sky:#9FE3FF; --pop-lav:#FF9EC4;
   --f-body:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN",system-ui,sans-serif;
@@ -642,7 +642,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
       <p class="small muted" style="margin:0">データはこのブラウザの中にあります。機種変更やブラウザのデータ削除で消えるので、ときどき保存してください。レシートの写真はバックアップに入りません(数字と品目だけ入ります)。</p>
       <p class="small muted" style="margin:0" id="photo-stats"></p>
       <div class="row wrapr"><button class="btn" id="bk-export">バックアップを保存</button><button class="btn" id="bk-import">バックアップから戻す</button></div>
-      <p class="small muted" style="margin:0">アプリの版:<span id="app-ver">2026-12-13a</span></p>
+      <p class="small muted" style="margin:0">アプリの版:<span id="app-ver">2026-12-14a</span></p>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
     </div>
     <div class="card small muted" id="who-note"></div>
@@ -669,6 +669,7 @@ const CATS = {
   food:  {label:"食費",          short:"食費",   cc:"--c-food"},
   daily: {label:"日用品",        short:"日用品", cc:"--c-daily"},
   fun:   {label:"菓子",          short:"菓子",   cc:"--c-fun"},
+  util:  {label:"水道光熱費",    short:"水道光熱費", cc:"--c-util"},
   me:    {label:"咲季個人",     short:"咲季用",   cc:"--c-me"},
   him:   {label:"純哉個人",       short:"純哉用", cc:"--c-him"},
   me_food:  {label:"食費", short:"食費",   cc:"--c-me"},
@@ -679,12 +680,13 @@ const CATS = {
   him_fun:  {label:"菓子", short:"菓子",   cc:"--c-him"},
   skip:  {label:"対象外",         short:"対象外", cc:"--c-skip"},
 };
-const CAT_ORDER = ["food","daily","fun","me_food","me_daily","me_fun","him_food","him_daily","him_fun","me","him","skip"];
+const CAT_ORDER = ["food","daily","fun","util","me_food","me_daily","me_fun","him_food","him_daily","him_fun","me","him","skip"];
 // 個人用の分類(咲季用・純哉用)。"me"/"him" は前の版の「個人」(種類なし)
 const catOwner = c => c==="me"||c==="him" ? c : /^(me|him)_/.test(c||"") ? c.split("_")[0] : null;
 const catBase = c => catOwner(c) ? (c.split("_")[1]||null) : c;
 const SHARE_CHOICES = [[1/2,"折半 (1/2)"],[2/3,"2/3"],[3/5,"3/5"],[3/4,"3/4"],[1/3,"1/3"],[2/5,"2/5"],[1/4,"1/4"],[1,"全額"],[0,"なし"]];
-const DEFAULT_SETTINGS = {names:{me:"咲季",him:"純哉"}, shares:{food:2/3, daily:1/2, fun:1/2}};
+const SHARED = ["food","daily","fun","util"];
+const DEFAULT_SETTINGS = {names:{me:"咲季",him:"純哉"}, shares:{food:2/3, daily:1/2, fun:1/2, util:1/2}};
 
 const state = {
   receipts: [], settlements: [], settings: structuredClone(DEFAULT_SETTINGS), memory: {},
@@ -707,7 +709,7 @@ function fracLabel(v){ const f = SHARE_CHOICES.find(([x]) => Math.abs(x-v) < 1e-
 const bookKey = k => /^(me|him)_/.test(k) ? k.split("_")[1] : k;
 function mergeCats(o){ const m = {}; for(const k in o){ const b = bookKey(k); m[b] = (m[b]||0) + o[k]; } return m; }
 function mergeByCat(byCat){ const m = {}; for(const k in byCat){ const b = bookKey(k); const x = m[b] = m[b]||{total:0,him:0}; x.total += byCat[k].total; x.him += byCat[k].him; } return m; }
-function hisShare(c){ const s = state.settings.shares; if(c==="food"||c==="daily"||c==="fun") return s[c] ?? 0.5; const o = catOwner(c); if(o==="him") return 1; if(o==="me") return 0; return null; }
+function hisShare(c){ const s = state.settings.shares; if(SHARED.includes(c)) return s[c] ?? 0.5; const o = catOwner(c); if(o==="him") return 1; if(o==="me") return 0; return null; }
 
 function toast(t){ const el=$("#toast"); el.textContent=t; el.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>el.hidden=true,2200); }
 
@@ -758,7 +760,7 @@ function rTotal(r){ return (r.items||[]).reduce((a,it)=>a+(+it.price||0),0); }
 function rCats(r){ const o={}; for(const it of r.items||[]){ o[it.cat]=(o[it.cat]||0)+(+it.price||0); } return o; }
 // 0.5 ちょうどは切り捨て、それより大きければ切り上げ(例:206.5→206、1054.67→1055)
 const rd = x => Math.ceil(x - 0.5 - 1e-9);
-const MSG_ORDER = ["daily","fun","food","him_daily","him_fun","him_food","him","me_daily","me_fun","me_food","me"];
+const MSG_ORDER = ["daily","fun","food","util","him_daily","him_fun","him_food","him","me_daily","me_fun","me_food","me"];
 // one receipt -> the lines of the message: per category, the other person's part, rounded per line
 function receiptLines(r){
   const sums = {};
@@ -1225,7 +1227,7 @@ function buildMessage(list, c){
     const who = r.payer==="him" ? nm("me") : nm("him");
     const head = `${md(r.date)} ${r.store||""}`;
     // 総額 = ふたりで分ける分だけ(咲季用・純哉用・対象外は入れない)
-    const total = (r.items||[]).reduce((a,it)=>a+(["food","daily","fun"].includes(it.cat)?(+it.price||0):0),0);
+    const total = (r.items||[]).reduce((a,it)=>a+(SHARED.includes(it.cat)?(+it.price||0):0),0);
     if(lines.length===1 && total && lines[0].total===total){
       blocks.push(`${head}${catLabel(lines[0].cat)}総額${yen(total)} ${who}計上分${yen(lines[0].part)}`);
     } else {
@@ -1355,7 +1357,7 @@ function personCSV(who){
   const entries = personBook(who).filter(e=>e.status==="ok");
   if(!entries.length){ toast("この月の登録済みの記録がありません"); return; }
   const q = v => `"${String(v??"").replace(/"/g,'""')}"`;
-  const keys = ["food","daily","fun", who];
+  const keys = ["food","daily","fun","util", who];
   const rows = [["日付","金額","摘要",...keys.map(k=>catLabel(k))].map(q).join(",")];
   for(const e of entries){ const mc = mergeCats(e.cats); rows.push([e.date, e.total, e.store||"", ...keys.map(k=>mc[k]||0)].map(q).join(",")); }
   downloadFile(`家計簿_${nm(who)}_${state.month}.csv`, new Blob(["\ufeff"+rows.join("\r\n")],{type:"text/csv"}));
@@ -1368,7 +1370,7 @@ function renderBook(){
   const list = monthList();
   const c = compute(list); c.byCat = mergeByCat(c.byCat);
   const cats = CAT_ORDER.filter(k=>k!=="skip" && c.byCat[k]);
-  const shared = ["food","daily","fun"].reduce((a,k)=>a+(c.byCat[k]?.total||0),0);
+  const shared = SHARED.reduce((a,k)=>a+(c.byCat[k]?.total||0),0);
   const total = cats.reduce((a,k)=>a+c.byCat[k].total,0);
   $("#bk-total").textContent = yen(total);
   const max = Math.max(1,...cats.map(k=>c.byCat[k].total));
@@ -1429,8 +1431,8 @@ function renderSettings(){
   if(document.activeElement?.id!=="n-me") $("#n-me").value = nm("me");
   if(document.activeElement?.id!=="n-him") $("#n-him").value = nm("him");
   $("#share-title").textContent = `${nm("him")}の負担割合`;
-  $("#shares").innerHTML = ["food","daily","fun"].map(k => {
-    const v = state.settings.shares[k];
+  $("#shares").innerHTML = SHARED.map(k => {
+    const v = state.settings.shares[k] ?? 0.5;
     const opts = SHARE_CHOICES.map(([x,l]) => `<option value="${x}" ${Math.abs(x-v)<1e-6?"selected":""}>${esc(l)}</option>`).join("");
     const lab = catLabel(k);
     return `<div class="share-row"><span class="cat" style="--cc:var(${CATS[k].cc})"><input class="inp" data-label="${k}" value="${esc(lab)}" aria-label="分類の名前" style="padding:6px 8px;width:9em"></span><select class="inp" data-share="${k}" aria-label="${esc(lab)}の割合">${opts}</select></div>`;
@@ -1698,7 +1700,7 @@ function drawEditor0(){
   const SRC = {bag:"食費だけなので食費", list:"リスト", tax8:"軽減8%→食費", tax10:"10%→日用品", unknown:"税率不明", manual:"変更"};
   const unreg = ed.items.filter(it=>it.src && it.src!=="list" && it.src!=="manual" && it.src!=="bag").length;
   const pill = (i, cur, c, text) => `<button class="cpill" style="--cc:var(${CATS[c].cc})" aria-pressed="${cur===c}" data-ic="${i}" data-c="${c}" aria-label="${esc(catLabel(c))}">${esc(text)}</button>`;
-  const pills = (i, cur) => `<span class="cgrp"><span class="cgl">ふたり</span>${["food","daily","fun"].map(c=>pill(i,cur,c,catLabel(c))).join("")}</span>`
+  const pills = (i, cur) => `<span class="cgrp"><span class="cgl">ふたり</span>${SHARED.map(c=>pill(i,cur,c,catLabel(c))).join("")}</span>`
     + ["me","him"].map(o => `<span class="cgrp"><span class="cgl ${o}">${esc(nm(o))}用</span>${["food","daily","fun"].map(b=>pill(i,cur,o+"_"+b,catLabel(b))).join("")}${cur===o?pill(i,cur,o,"種類なし"):""}</span>`).join("")
     + `<span class="cgrp">${pill(i,cur,"skip",CATS.skip.short)}<button class="cpill x" data-del="${i}" aria-label="この品目を削除">削除</button></span>`;
   $("#sheet-root").innerHTML = `<div class="sheet-bg" id="sheet-bg"><div class="sheet" role="dialog" aria-label="レシートの編集">
