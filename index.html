@@ -127,6 +127,7 @@ table.brk tr:last-child td{border-bottom:0}
 .msg .bar{display:flex;gap:8px;padding:10px;border-top:1px dashed var(--line);flex-wrap:wrap}
 .msg .bar .btn{flex:1 1 140px}
 .line-btn{background:#06C755;border-color:#06C755;color:#fff}
+.pp-btn{background:#FF0033;border-color:#FF0033;color:#fff;text-decoration:none;text-align:center}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:60;max-width:calc(100% - 32px)}
 
 /* book */
@@ -295,6 +296,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
 :root:is([data-look="pop"],[data-look="sea"]) .btn.ghost{border-color:transparent;box-shadow:none;background:none;color:var(--muted)}
 :root:is([data-look="pop"],[data-look="sea"]) .btn.ghost.danger{color:var(--warn)}
 :root:is([data-look="pop"],[data-look="sea"]) .line-btn{background:#06C755;color:#fff}
+:root:is([data-look="pop"],[data-look="sea"]) .pp-btn{background:#FF0033;color:#fff}
 :root:is([data-look="pop"],[data-look="sea"]) #btn-photo{background:linear-gradient(180deg,#5C8DFF,#2F6BFF);font-size:16px;line-height:1.35}
 :root:is([data-look="pop"],[data-look="sea"]) #btn-photo:disabled{opacity:1;background:var(--pop-sky);color:var(--ol)}
 :root:is([data-look="pop"],[data-look="sea"]) .inp{border:var(--bw) solid var(--ol);border-radius:14px;background:var(--surface)}
@@ -642,7 +644,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
       <p class="small muted" style="margin:0">データはこのブラウザの中にあります。機種変更やブラウザのデータ削除で消えるので、ときどき保存してください。レシートの写真はバックアップに入りません(数字と品目だけ入ります)。</p>
       <p class="small muted" style="margin:0" id="photo-stats"></p>
       <div class="row wrapr"><button class="btn" id="bk-export">バックアップを保存</button><button class="btn" id="bk-import">バックアップから戻す</button></div>
-      <p class="small muted" style="margin:0">アプリの版:<span id="app-ver">2026-12-14c</span></p>
+      <p class="small muted" style="margin:0">アプリの版:<span id="app-ver">2026-12-15a</span></p>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
     </div>
     <div class="card small muted" id="who-note"></div>
@@ -1768,6 +1770,14 @@ document.addEventListener("click", async e => {
   if(t.dataset.batch){ openBatchSheet(t.dataset.batch); return; }
   if(t.id==="bs-close"){ closeEditor(); return; }
   if(t.id==="bs-copy" || t.id==="bs-line"){ markSent(); if(t.id==="bs-copy") copy($("#bs-msg").value, "コピーしました。LINEに貼り付けてください"); setTimeout(()=>openBatchSheet(state.selBatch), 80); return; }
+  if(t.id==="bs-paypay"){   // PayPayを開く(リンクはそのまま開かせる)
+    const g = batchGroups(curUnsettled()).find(x=>x.id===state.selBatch); if(!g) return;
+    const amt = Math.abs(compute(g.rs).net);
+    try{ navigator.clipboard.writeText(String(amt)).catch(()=>{}); }catch{}
+    try{ localStorage.setItem(LS+"-pp", JSON.stringify({batch:g.id, at:Date.now()})); }catch{}
+    markSent(); return; }
+  if(t.id==="pp-done"){ const pp = ppPending(); clearPP(); closeEditor(); if(pp){ state.selBatch = pp.batch; await doSettle(); } return; }
+  if(t.id==="pp-not"){ clearPP(); closeEditor(); return; }
   if(t.id==="bs-settle"){ if(t.dataset.sure){ closeEditor(); await doSettle(); } else { t.dataset.sure="1"; t.textContent="もう一度押すと精算済みにします"; } return; }
   if(t.dataset.selb){ state.selBatch = t.dataset.selb; render(); return; }
   if(t.dataset.addb){ setAddTo(t.dataset.addb); scrollTo({top:0,behavior:"smooth"}); if(state.canImages) $("#file").click(); else toast("写真の読み取りは設定でAPIキーを入れると使えます"); return; }
@@ -1880,6 +1890,8 @@ function openBatchSheet(id){   // まとめをタップ → そのまとめだ�
     <p class="small muted" style="margin:0">${g.rs.length}枚・${esc(netText(c))}${state.batches[id]?.sentAt?'・<span class="senttag">送信済み</span>':""}</p>
     <textarea id="bs-msg" class="inp${c.net>0?" dog":""}" style="min-height:280px;font-family:inherit;line-height:1.6" aria-label="LINEに送る文面">${esc(msg)}</textarea>
     <div class="row"><button class="btn" id="bs-copy">コピー</button><a class="btn line-btn" id="bs-line" href="https://line.me/R/share?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">LINEで送る</a></div>
+    ${c.net ? `<a class="btn big pp-btn" id="bs-paypay" href="paypay://">PayPayを開いて送金(${esc(netText(c))})</a>
+    <p class="small muted" style="margin:0">押すと金額(${Math.abs(c.net)})をコピーしてPayPayを開きます。送金してアプリに戻ると「送金できた？」と聞くので、「できた」で精算済みになります。</p>` : ""}
     <button class="btn big" id="bs-settle">振り込んでもらったので精算済みにする</button>
   </div></div>`;
 }
@@ -1889,11 +1901,26 @@ function markSent(){   // 送った(コピーした)まとめに「送信済み�
   if(!b.sentAt) b.sentAt = Date.now();
   lsSave(); setTimeout(render, 50);
 }
+/* PayPayから戻ってきたら「送金できた？」と聞く */
+function ppPending(){ try{ const v = JSON.parse(localStorage.getItem(LS+"-pp")||"null"); if(v && Date.now()-v.at < 60*60*1000 && batchGroups(curUnsettled()).some(g=>g.id===v.batch)) return v; }catch{} return null; }
+function clearPP(){ try{ localStorage.removeItem(LS+"-pp"); }catch{} }
+function askPP(){
+  const pp = ppPending(); if(!pp){ clearPP(); return; } if(ed) return;
+  if(Date.now() - pp.at < 1500) return;   // 開いた直後(まだPayPayに移っていない)は聞かない
+  const g = batchGroups(curUnsettled()).find(x=>x.id===pp.batch); const c = compute(g.rs);
+  $("#sheet-root").innerHTML = `<div class="sheet-bg" id="sheet-bg"><div class="sheet" role="dialog" aria-label="PayPayの送金">
+    <h2 style="font-size:18px">PayPayで送金できましたか？</h2>
+    <p style="margin:0">${esc(batchLabel(g))}・${esc(netText(c))}</p>
+    <button class="btn primary big" id="pp-done">できた(精算済みにする)</button>
+    <button class="btn" id="pp-not">まだ</button>
+  </div></div>`;
+}
+document.addEventListener("visibilitychange", () => { if(document.visibilityState==="visible") setTimeout(askPP, 300); });
 async function doSettle(){
   const {g} = selGroup(curUnsettled()); if(!g) return; const list = g.rs;
   const c = compute(list); const at = Date.now(); const sid = uid();
   try{
-    await saveSettlement({id:sid, createdAt:at, count:list.length, amount:c.net, dirLabel: c.net>0?`${nm("him")}→${nm("me")}`:c.net<0?`${nm("me")}→${nm("him")}`:"", message:$("#msg").value});
+    await saveSettlement({id:sid, createdAt:at, count:list.length, amount:c.net, dirLabel: c.net>0?`${nm("him")}→${nm("me")}`:c.net<0?`${nm("me")}→${nm("him")}`:"", message:buildMessage(list, c)});
     for(const r of list){ await saveReceipt({...r, settledAt:at, settlementId:sid}); }
     delete state.batches[g.id]; state.selBatch = null; lsSave();
     $("#settle-confirm").hidden = true; toast("精算済みにしました。戻すときはレシートを開いて「未精算に戻す」"); render();
@@ -1966,6 +1993,7 @@ function demoReceipt(){
 }
 
 boot();
+setTimeout(askPP, 800);
 // 新しい版が出ていたら、アプリに戻ってきたときに自動で入れ替える(ホーム画面のアプリは開きっぱなしになりやすいため)
 if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   const hadCtl = !!navigator.serviceWorker.controller; let reloading = false, waitReload = false;
