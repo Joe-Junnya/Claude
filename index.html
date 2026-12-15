@@ -522,6 +522,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
         <a class="btn line-btn" id="btn-line" href="https://line.me/R/share" target="_blank" rel="noopener">LINEで送る</a>
       </div>
     </div>
+    <button class="btn big pp-btn" id="st-paypay" hidden>PayPayで送金</button>
     <button class="btn big" id="btn-settle">送ったので精算済みにする</button>
     <div id="settle-confirm" class="card" hidden style="display:flex;flex-direction:column;gap:10px">
       <p style="margin:0">未精算の <b id="sc-n"></b> 枚を精算済みにします。家計簿には残ります。</p>
@@ -644,7 +645,7 @@ details.hist summary{cursor:pointer;font-size:14px;color:var(--muted)}
       <p class="small muted" style="margin:0">データはこのブラウザの中にあります。機種変更やブラウザのデータ削除で消えるので、ときどき保存してください。レシートの写真はバックアップに入りません(数字と品目だけ入ります)。</p>
       <p class="small muted" style="margin:0" id="photo-stats"></p>
       <div class="row wrapr"><button class="btn" id="bk-export">バックアップを保存</button><button class="btn" id="bk-import">バックアップから戻す</button></div>
-      <p class="small muted" style="margin:0">アプリの版:<span id="app-ver">2026-12-15b</span></p>
+      <p class="small muted" style="margin:0">アプリの版:<span id="app-ver">2026-12-15c</span></p>
       <input type="file" id="import-file" accept="application/json,.json" hidden>
     </div>
     <div class="card small muted" id="who-note"></div>
@@ -1193,6 +1194,7 @@ function selGroup(all){
 function renderSettle(all){
   const {gs, g} = selGroup(all);
   const list = g ? g.rs : [];
+  { const cc = g ? compute(list) : null; const b = $("#st-paypay"); b.hidden = !(cc && cc.net); if(cc && cc.net) b.textContent = `PayPayで送金(${netText(cc)})`; }
   $("#bchips-h").hidden = $("#bchips").hidden = !gs.length;
   $("#bchips").innerHTML = gs.map(x => `<button class="bchip" data-selb="${esc(x.id)}" aria-pressed="${x===g}"><b>${esc(batchLabel(x))}</b><span>${x.rs.length}枚・${esc(netText(compute(x.rs)))}</span>${x.meta.sentAt?'<span class="senttag">送信済み</span>':x.open?'<span class="addtag">追加中</span>':""}</button>`).join("");
   $("#picks").hidden = !g;
@@ -1770,11 +1772,12 @@ document.addEventListener("click", async e => {
   if(t.dataset.batch){ openBatchSheet(t.dataset.batch); return; }
   if(t.id==="bs-close"){ closeEditor(); return; }
   if(t.id==="bs-copy" || t.id==="bs-line"){ markSent(); if(t.id==="bs-copy") copy($("#bs-msg").value, "コピーしました。LINEに貼り付けてください"); setTimeout(()=>openBatchSheet(state.selBatch), 80); return; }
-  if(t.id==="bs-paypay"){ openPPConfirm(state.selBatch); return; }
-  if(t.id==="pp-cancel"){ openBatchSheet(state.selBatch); return; }
+  if(t.id==="bs-paypay"){ state.ppFrom = "sheet"; openPPConfirm(state.selBatch); return; }
+  if(t.id==="st-paypay"){ state.ppFrom = "settle"; openPPConfirm(state.selBatch); return; }
+  if(t.id==="pp-cancel"){ if(state.ppFrom==="sheet") openBatchSheet(state.selBatch); else closeEditor(); return; }
   if(t.id==="pp-go"){   // 文面をコピーしてPayPayを開く(リンクはそのまま開かせる)
     const g = batchGroups(curUnsettled()).find(x=>x.id===state.selBatch); if(!g) return;
-    const msg = $("#bs-msg")?.value || buildMessage(g.rs, compute(g.rs));
+    const msg = state.ppMsg || buildMessage(g.rs, compute(g.rs));
     try{ navigator.clipboard.writeText(msg).catch(()=>{}); }catch{}
     try{ localStorage.setItem(LS+"-pp", JSON.stringify({batch:g.id, at:Date.now()})); }catch{}
     markSent(); return; }
@@ -1907,7 +1910,7 @@ function openPPConfirm(id){
   const g = batchGroups(curUnsettled()).find(x=>x.id===id); if(!g) return;
   const c = compute(g.rs); if(!c.net) return;
   const from = c.net>0 ? "him" : "me", to = from==="him" ? "me" : "him", amt = Math.abs(c.net);
-  const msg = $("#bs-msg")?.value || buildMessage(g.rs, c);
+  state.ppMsg = (state.ppFrom==="settle" ? $("#msg")?.value : $("#bs-msg")?.value) || buildMessage(g.rs, c);   // 手で直した文面もそのまま使う
   const wrong = (state.owner||"me") !== from;
   $("#sheet-root").innerHTML = `<div class="sheet-bg" id="sheet-bg"><div class="sheet" role="dialog" aria-label="送金の確認">
     <h2 style="font-size:18px">送金の確認</h2>
